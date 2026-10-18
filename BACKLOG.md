@@ -467,7 +467,7 @@ Lanes: stories 2, 3 and 4 only need story 1 and touch different files, so two wo
   **Depends:** #1. **Files:** frizzle/llm.py, frizzle/fakellm.py, tests/test_llm.py
   **Done when:** `python -m pytest` passes, and the timeout test finishes in under 5 s.
 
-- [ ] **#4 Store.** `store.py` with tests: add/read turns; `history` skips non-model turns and keeps the last N oldest
+- [x] **#4 Store.** `store.py` with tests: add/read turns; `history` skips non-model turns and keeps the last N oldest
   first (R16 example); `episode_shown`; `conversations` newest first, `flagged_only`, limit; `delete_all` count;
   `prune` boundary (now `2026-10-18T12:00:00Z`, days 90: a turn at `2026-07-20T12:00:00Z` is kept, one at
   `2026-07-20T11:59:59Z` is deleted); settings get/set/default. Use `tmp_path` DBs.
