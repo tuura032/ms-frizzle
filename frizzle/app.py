@@ -66,6 +66,10 @@ def create_app(cfg=None, store=None, llm_factory=None, episodes=None, prompts=No
     def parent_page():
         return send_from_directory(STATIC_DIR, "parent.html")
 
+    @app.get("/static/<path:filename>")
+    def static_file(filename: str):
+        return send_from_directory(STATIC_DIR, filename)
+
     @app.get("/api/health")
     def health():
         return jsonify(ok=True)

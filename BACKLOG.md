@@ -493,7 +493,7 @@ Lanes: stories 2, 3 and 4 only need story 1 and touch different files, so two wo
   **Depends:** #4, #5. **Files:** frizzle/app.py, frizzle/__main__.py, frizzle/static/index.html, frizzle/static/parent.html, scripts/smoke.py, tests/test_app.py
   **Done when:** `python -m pytest` passes and `python scripts/smoke.py` prints `SMOKE OK`.
 
-- [ ] **#7 Kid page.** `static/index.html`, `app.js`, `style.css` for R21–R27. All text set with `textContent`.
+- [x] **#7 Kid page.** `static/index.html`, `app.js`, `style.css` for R21–R27. All text set with `textContent`.
   **Depends:** #6. **Files:** frizzle/static/index.html, frizzle/static/app.js, frizzle/static/style.css
   **Done when:** `node --check frizzle/static/app.js` passes; `python -m pytest` and `python scripts/smoke.py` pass;
   every ID/class from the kid-page contract appears in index.html or app.js (add a pytest that greps for them);

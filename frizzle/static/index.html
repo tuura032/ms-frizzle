@@ -2,7 +2,45 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Ask Ms. Frizzle</title>
+  <link rel="stylesheet" href="/static/style.css">
 </head>
-<body></body>
+<body>
+  <div class="app">
+    <header class="bus-header">
+      <span class="bus" aria-hidden="true">🚌</span>
+      <h1>Ask Ms. Frizzle</h1>
+      <span class="gecko" aria-hidden="true">🦎</span>
+    </header>
+
+    <main class="main">
+      <div id="starters" class="starters" aria-label="Starter questions"></div>
+      <div id="chat" class="chat" role="log" aria-live="polite"></div>
+      <div id="thinking" class="thinking" hidden>
+        <span class="thinking-bus" aria-hidden="true">🚌</span>
+        <span class="thinking-text">Ms. Frizzle is thinking…</span>
+      </div>
+    </main>
+
+    <div class="bar">
+      <label class="autoread">
+        <input type="checkbox" id="autoread">
+        <span>Read answers aloud</span>
+      </label>
+      <button id="new-btn" type="button" hidden>New adventure</button>
+    </div>
+
+    <form id="ask-form" class="ask-form">
+      <input type="text" id="question" maxlength="300" autocomplete="off"
+             placeholder="Type your question here…" aria-label="Your question">
+      <button id="ask-btn" type="submit">Ask!</button>
+    </form>
+
+    <footer class="footer">
+      <a id="grownups-link" href="/parent">Grown-ups</a>
+    </footer>
+  </div>
+  <script src="/static/app.js"></script>
+</body>
 </html>
