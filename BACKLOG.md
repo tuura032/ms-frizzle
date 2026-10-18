@@ -452,7 +452,7 @@ Lanes: stories 2, 3 and 4 only need story 1 and touch different files, so two wo
   **Depends:** none. **Files:** frizzle/__init__.py, frizzle/paths.py, frizzle/config.py, requirements.txt, pytest.ini, .gitignore, Dockerfile, docker-compose.yml, README.md, tests/fixtures/, tests/test_config.py
   **Done when:** `python -m pytest` passes; `python -c "from frizzle.config import load_config; print(load_config('config/frizzle.toml').port)"` prints `8430`.
 
-- [ ] **#2 Episodes and text cleanup.** `episodes.py` and `textutil.py` with every worked example in R2–R9 as a test
+- [x] **#2 Episodes and text cleanup.** `episodes.py` and `textutil.py` with every worked example in R2–R9 as a test
   (R5 uses `tests/fixtures/content/episodes.json`). Add a test that every episode in the real file has a unique id,
   lowercase keywords, and a `display` starting with "The Magic School Bus".
   **Depends:** #1. **Files:** frizzle/episodes.py, frizzle/textutil.py, tests/test_episodes.py, tests/test_textutil.py
