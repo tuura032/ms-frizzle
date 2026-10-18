@@ -504,7 +504,7 @@ Lanes: stories 2, 3 and 4 only need story 1 and touch different files, so two wo
   **Done when:** `node --check frizzle/static/parent.js` passes; `python -m pytest` and `python scripts/smoke.py` pass;
   a pytest greps parent.html/parent.js for every grownups-page ID/class.
 
-- [ ] **#9 Eval runner and README.** `evalrun.py` (`load_cases(path)`, `run_eval(cases, llm, cfg, prompts, episodes) ->
+- [x] **#9 Eval runner and README.** `evalrun.py` (`load_cases(path)`, `run_eval(cases, llm, cfg, prompts, episodes) ->
   list[CaseResult]`) and the `eval` CLI (R20). Tests with FakeLLM: a passing case, a wrong-kind case, a `prev` case
   sends history to the answer call, an unavailable case fails its checks. README: what it is, run (python and
   Docker), config keys, how to edit prompts/episodes, how to run the eval, the roadmap from BRIEF.md.

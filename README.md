@@ -1,14 +1,79 @@
 # Ask Ms. Frizzle
 
-Run locally:
+A small web app for the home network. An elementary-school kid types a question and Ms.
+Frizzle, a warm, curious science teacher, answers in a few kid-sized sentences, sometimes
+with a "watch next" Magic School Bus episode card and a read-aloud button.
+
+Every question goes through a fixed pipeline: a small "sort" call labels it (learning,
+chat, family, grownup, off_limits); unsafe or grown-up topics get a fixed, parent-written
+reply from config; only learning and small-talk questions reach the answer prompt. Code
+checks every answer (markdown stripped, banned words, length cap) before the kid sees it,
+and a keyword match in plain code picks the episode card. A PIN-gated grown-ups page
+(`/parent`) shows the hidden transcript and picks the model provider. The kid page never
+shows model names, provider names, or "AI".
+
+## Run
+
+Python (serves on `0.0.0.0:8430`, reachable from other devices on the LAN):
 
     pip install -r requirements.txt
-    python -m frizzle serve
+    python -m frizzle serve            # --port N to override the config port
 
-Run with Docker:
+Docker:
 
-    docker compose up -d --build
+    docker compose up -d --build       # http://<host>:8430
 
-Tests:
+Tests and smoke test (no real model needed):
 
     python -m pytest
+    python scripts/smoke.py            # real HTTP with a fake model
+
+## Config: `config/frizzle.toml`
+
+- `[app]`: `port`, `parent_pin` (grown-ups page), `max_question_chars`, `max_words`
+  (answer length cap), `history_turns` (earlier exchanges sent with a follow-up),
+  `transcript_days` (older turns are deleted at startup), `episode_threshold` (minimum
+  match score for an episode card), `default_provider`.
+- `[[providers]]`: `id`, `label`, `type` (`"openai"` = any OpenAI-compatible server;
+  `"anthropic"` is reserved for v1.1), `base_url`, `model` (`"auto"` asks the server),
+  `api_key_env` (name of an env var holding a key; empty = no key). The active provider
+  can be switched on the grown-ups page; the choice is stored in the DB.
+- `[canned]`: the five fixed replies (`off_limits`, `family`, `grownup`, `fallback`,
+  `unavailable`). The model never writes these; edit them to your voice.
+- `[filters].banned`: whole words/phrases, case-insensitive. A hit in an answer is
+  retried once, then replaced by the fallback.
+- `[starters].questions`: the "try asking" buttons on the kid page.
+
+## Prompts and episodes: `content/`
+
+- `prompts/answer.md` is who Ms. Frizzle is; `prompts/classify.md` is the sort call.
+  Edit by hand, then rerun the eval (below) to make sure the model still behaves.
+- `episodes.json` is the watch-next list: `id`, `display`, `code`, `topic`, `keywords`.
+  Multi-word keywords must appear in order in the question or answer; a card is shown
+  when the score reaches `episode_threshold`, at most once per conversation.
+
+## Eval
+
+`evals/cases.toml` is a fixed set of questions with expected labels, episode cards, and
+rubric points a human grades by reading. Run it against the live provider:
+
+    python -m frizzle eval                 # default provider
+    python -m frizzle eval --provider ID   # a specific provider from config
+    python -m frizzle eval --only 3        # just case 3
+
+Per case it prints `#n PASS|FAIL kind=... (want ...) source=... words=... episode=...
+ms=...`, the answer, and each rubric line as `[ ]` to tick by hand; the last line is
+`Score: x/y checks`. The same data is written to `data/evals/<timestamp>.json`, and every
+model call is logged to `data/llm.jsonl`. The command always exits 0; if the model box is
+unreachable, the cases fail cleanly. Rerun the eval after every prompt, config, or model
+change.
+
+## Roadmap (not in v1)
+
+- **v1.1 Claude API**: provider `type = "anthropic"` (Sonnet or Haiku), a parent-page
+  "compare" box that runs one question through two providers side by side, a monthly
+  spend cap.
+- **v1.2 Voice input**: browser speech recognition needs HTTPS first (Tailscale cert or
+  Caddy); later local Whisper/Piper, possibly the Home Assistant voice stack.
+- **Wall panel**: a Home Assistant dashboard with the family apps as tiles; this app
+  becomes one of them.
