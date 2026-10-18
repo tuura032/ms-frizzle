@@ -43,6 +43,7 @@ body {
   margin: 0 auto;
   padding: 0 16px;
   min-height: 100vh;
+  min-height: 100dvh;
   display: flex;
   flex-direction: column;
   overflow-x: hidden;
@@ -355,6 +356,64 @@ input:focus {
 
 #grownups-link:hover {
   text-decoration: underline;
+}
+
+/* Short screens (phones): compact the stack so the start screen fits the visible height */
+@media (max-height: 820px) {
+  .bus-header {
+    padding: 8px 16px;
+    margin: 0 -16px 6px;
+  }
+  .bus-header h1 {
+    font-size: 20px;
+  }
+  .bus-header .avatar {
+    width: 36px;
+    height: 36px;
+  }
+  .bus-header .gecko {
+    font-size: 22px;
+  }
+  .hero {
+    max-height: 20vh;
+    margin: 2px auto 4px;
+  }
+  .starters {
+    gap: 8px;
+    padding: 6px 0 10px;
+  }
+  .starter {
+    min-height: 40px;
+    padding: 8px 10px;
+    font-size: 15px;
+  }
+  .bar {
+    padding: 4px 2px;
+    min-height: 38px;
+  }
+  .autoread {
+    font-size: 14px;
+  }
+  #new-btn {
+    min-height: 38px;
+    padding: 6px 12px;
+    font-size: 15px;
+  }
+  .ask-form {
+    padding: 6px 0;
+  }
+  #question {
+    min-height: 44px;
+    font-size: 16px;
+  }
+  #ask-btn {
+    min-height: 44px;
+    padding: 0 16px;
+    font-size: 16px;
+  }
+  .footer {
+    padding: 4px 0 8px;
+  }
 }
 
 [hidden] {
