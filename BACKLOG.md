@@ -474,7 +474,7 @@ Lanes: stories 2, 3 and 4 only need story 1 and touch different files, so two wo
   **Depends:** #1. **Files:** frizzle/store.py, tests/test_store.py
   **Done when:** `python -m pytest` passes.
 
-- [ ] **#5 Pipeline.** `pipeline.py` (R10–R16) using FakeLLM. Tests: message building for both calls (with and without
+- [x] **#5 Pipeline.** `pipeline.py` (R10–R16) using FakeLLM. Tests: message building for both calls (with and without
   prev/history, CHAT_NOTE only for chat); each kind's path; sort retry then `unclassified` answered as learning and
   flagged; answer retry on empty, on banned, on LLMBadReply, then fallback; truncation is not a retry; episode only on
   model learning answers and not when `episode_shown`; suggestion from a seeded `random.Random(1)` is in starters;
