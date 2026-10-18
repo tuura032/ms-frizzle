@@ -458,7 +458,7 @@ Lanes: stories 2, 3 and 4 only need story 1 and touch different files, so two wo
   **Depends:** #1. **Files:** frizzle/episodes.py, frizzle/textutil.py, tests/test_episodes.py, tests/test_textutil.py
   **Done when:** `python -m pytest` passes with tests named after R2–R9 examples.
 
-- [ ] **#3 LLM client and FakeLLM.** `llm.py` (R17–R19) and `fakellm.py`. Test `LLMClient` against a stub server
+- [x] **#3 LLM client and FakeLLM.** `llm.py` (R17–R19) and `fakellm.py`. Test `LLMClient` against a stub server
   (`http.server.ThreadingHTTPServer` on port 0 in a thread, inside the test file): request body has
   `enable_thinking: false` and `response_format` only with a schema; Bearer header only with `api_key_env` set
   (monkeypatch env); `"auto"` resolves from `/models`; 404 → re-resolve and retry once; 500, timeout (stub sleeps
