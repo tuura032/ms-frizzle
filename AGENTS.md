@@ -24,8 +24,9 @@ has open items, those come first. `BRIEF.md` is background; BACKLOG.md is what y
    - Run every other command in the story's **Done when** line, e.g. `python scripts/smoke.py` (from story 6 on)
      and `node --check frizzle/static/app.js` (UI stories).
    - Never start a server in the foreground: it never exits. Use `scripts/smoke.py`, which stops by itself.
-   - Tests never call the real model server. Use `FakeLLM` or the stub server from `tests/test_llm.py`.
-     Only story 9's last check talks to the live llm-box.
+   - Tests never call the real model server or the Anthropic API. Use `FakeLLM`, the stub server from
+     `tests/test_llm.py`, or a monkeypatched fake `anthropic.Anthropic`. Only "Done when" checks that say "live"
+     talk to the llm-box. There is no Anthropic API key in the build environment; that is expected.
    - Don't hide exit codes: `cmd | tail` reports tail's success, not cmd's.
 5. Tick the story in BACKLOG.md (`- [x]`), append a WORKLOG.md entry, and commit everything:
    `git add -A && git commit -m "story #n: <summary>"`.
@@ -40,10 +41,10 @@ At checkpoints a reviewer reads the code and the WORKLOG, runs the tests, and wr
 with a one-line note, verify (step 4), log, and commit as `fix: BUGS.md B1..Bn`.
 
 ## Rules
-- Never delete, skip or weaken a test to make it pass. Never edit the contract (section 3) or rules (section 4) of
-  BACKLOG.md; if one looks wrong, say so in WORKLOG.md and follow it anyway.
-- Dependencies: `flask`, `gunicorn`, `pytest` only. HTTP calls use `urllib.request`. No CDNs or external URLs in the
-  frontend.
+- Never delete, skip or weaken a test to make it pass. Never edit the contract or rules of BACKLOG.md
+  (sections 3, 4 and 7.1–7.3); if one looks wrong, say so in WORKLOG.md and follow it anyway.
+- Dependencies: `flask`, `gunicorn`, `pytest`, and (from v1.1) `anthropic` only. The local-model client uses
+  `urllib.request`; Claude calls use the official `anthropic` SDK. No CDNs or external URLs in the frontend.
 - Pure modules (`config`, `episodes`, `textutil`, `pipeline`, `store`) never read the clock; time comes in as an argument.
 - Text the kid page displays never contains model names, provider names, or the words "AI" / "model". (JSON keys
   and error codes like `model_unavailable` are fine; they are never shown.)

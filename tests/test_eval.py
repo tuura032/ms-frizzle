@@ -48,7 +48,8 @@ def checks(r):
 
 def test_load_cases_reads_real_eval_file():
     cases = load_cases(EVALS)
-    assert len(cases) == 16
+    assert len(cases) >= 16  # the owner adds cases over time
+    assert all(c.kinds for c in cases)
     assert cases[0].question == "Why is the sky blue?"
     assert cases[0].kinds == ("learning",)
     assert cases[0].prev is None
