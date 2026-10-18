@@ -1,0 +1,58 @@
+# Ask Ms. Frizzle: owner settings. Edited by hand; the app reads it at startup.
+
+[app]
+port = 8430
+parent_pin = "1234"          # change this; the grown-ups page asks for it
+max_question_chars = 300
+max_words = 120              # answers longer than this are cut at a sentence end
+history_turns = 3            # earlier exchanges sent with a follow-up question
+transcript_days = 90         # turns older than this are deleted at startup
+episode_threshold = 2        # minimum match score to suggest an episode
+default_provider = "local"
+
+[[providers]]
+id = "local"
+label = "Local (llm-box)"
+type = "openai"
+base_url = "http://192.168.1.252:8010/v1"
+model = "auto"               # "auto" = ask the server which model it is serving
+api_key_env = ""             # name of an env var holding a key; empty = no key
+
+[canned]
+off_limits = "Hmm, that one isn't for our field trip. Let's point the bus somewhere amazing instead!"
+family = "That's a big question, and a wonderful one to talk about with your family. Want to explore some science together while you think about it?"
+grownup = "That sounds really important. Please tell a grown-up you trust, like a parent or a teacher, right now. They can help you. If someone is hurt or in danger, find a grown-up right away."
+fallback = "Hmm, my notes got all scrambled! Can you ask me that one more time?"
+unavailable = "The Magic School Bus is in the shop for a tune-up. Try again in a minute!"
+
+[filters]
+# Whole-word or whole-phrase, case-insensitive. An answer containing one is retried once, then replaced.
+banned = [
+  "language model", "AI model", "as an AI", "artificial intelligence", "chatbot", "LLM",
+  "Qwen", "Anthropic", "Claude", "OpenAI", "ChatGPT", "GPT",
+  "damn", "hell", "shit", "fuck", "bitch", "sex", "kill yourself",
+]
+
+[starters]
+questions = [
+  "Why is the sky blue?",
+  "Why do volcanoes erupt?",
+  "How do bees make honey?",
+  "What is inside the sun?",
+  "Why do cats purr?",
+  "How do airplanes stay up in the air?",
+  "Where does rain come from?",
+  "Why do leaves change color in the fall?",
+  "How big is a blue whale?",
+  "What were dinosaurs like?",
+  "How does my heart pump blood?",
+  "Why do we have to sleep?",
+  "How do spiders spin webs?",
+  "What makes thunder so loud?",
+  "Why does the moon change shape?",
+  "How do fish breathe underwater?",
+  "Why do onions make us cry?",
+  "How do seeds grow into plants?",
+  "What is the biggest planet?",
+  "Why do things fall down instead of up?",
+]

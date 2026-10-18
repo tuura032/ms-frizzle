@@ -442,7 +442,7 @@ sent to the model.
 
 Lanes: stories 2, 3 and 4 only need story 1 and touch different files, so two workers may run them in parallel.
 
-- [ ] **#1 Scaffold, paths and config.** Create the package skeleton (`frizzle/__init__.py`, `paths.py`, `config.py`),
+- [x] **#1 Scaffold, paths and config.** Create the package skeleton (`frizzle/__init__.py`, `paths.py`, `config.py`),
   `requirements.txt` (`flask`, `gunicorn`, `pytest`), `pytest.ini`, `.gitignore` (`data/`, `tmp/`, `__pycache__/`,
   `.pytest_cache/`), `Dockerfile` (python:3.12-slim, copies `frizzle/`, CMD from section 3), and
   `docker-compose.yml` (service `frizzle`, port `8430:8430`, volumes `./config:/app/config:ro`,

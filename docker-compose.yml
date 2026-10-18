@@ -1,0 +1,13 @@
+services:
+  frizzle:
+    build: .
+    ports:
+      - "8430:8430"
+    volumes:
+      - ./config:/app/config:ro
+      - ./content:/app/content:ro
+      - ./data:/data
+    environment:
+      FRIZZLE_DB: /data/frizzle.db
+      FRIZZLE_LOG: /data/llm.jsonl
+    restart: unless-stopped
