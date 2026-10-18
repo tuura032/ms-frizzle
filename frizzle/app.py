@@ -1,0 +1,209 @@
+import random
+import re
+from datetime import datetime, timezone
+from pathlib import Path
+
+from flask import Flask, jsonify, request, send_from_directory
+
+from frizzle import paths
+from frizzle.config import load_config
+from frizzle.episodes import load_episodes
+from frizzle.llm import LLMClient, LLMUnavailable
+from frizzle.pipeline import ask, load_prompts
+from frizzle.store import Store
+from frizzle.textutil import normalize_question
+
+CONV_ID = re.compile(r"^[0-9a-f]{32}$")
+STATIC_DIR = Path(__file__).resolve().parent / "static"
+
+EMPTY_QUESTION_MSG = "Please type a question first!"
+LONG_QUESTION_MSG = "That question is too long. Can you ask it in fewer words?"
+GENERIC_BAD_MSG = "Something went wrong. Try again!"
+
+
+def create_app(cfg=None, store=None, llm_factory=None, episodes=None, prompts=None, rng=None) -> Flask:
+    if cfg is None:
+        cfg = load_config(paths.config_path())
+    if store is None:
+        store = Store(paths.db_path())
+    if llm_factory is None:
+        llm_factory = lambda p: LLMClient(p, paths.log_path())
+    if episodes is None:
+        episodes = load_episodes(paths.content_dir() / "episodes.json")
+    if prompts is None:
+        prompts = load_prompts(paths.content_dir())
+    if rng is None:
+        rng = random.Random()
+
+    store.prune(datetime.now(timezone.utc), cfg.transcript_days)
+
+    provider_ids = {p.id for p in cfg.providers}
+    clients: dict = {}
+
+    def active_provider_id() -> str:
+        pid = store.get_setting("provider")
+        return pid if pid in provider_ids else cfg.default_provider
+
+    def client_for(provider_id: str):
+        if provider_id not in clients:
+            clients[provider_id] = llm_factory(cfg.provider(provider_id))
+        return clients[provider_id]
+
+    def authorized() -> bool:
+        pin = request.headers.get("X-Parent-Pin")
+        return pin is not None and pin == cfg.parent_pin
+
+    def bad_request(message: str):
+        return jsonify(error="bad_request", message=message), 400
+
+    app = Flask("frizzle", static_folder=None)
+
+    @app.get("/")
+    def index():
+        return send_from_directory(STATIC_DIR, "index.html")
+
+    @app.get("/parent")
+    def parent_page():
+        return send_from_directory(STATIC_DIR, "parent.html")
+
+    @app.get("/api/health")
+    def health():
+        return jsonify(ok=True)
+
+    @app.get("/api/starters")
+    def starters():
+        try:
+            n = int(request.args.get("n", 6))
+        except (TypeError, ValueError):
+            n = 6
+        n = max(1, min(n, len(cfg.starters)))
+        return jsonify(starters=rng.sample(cfg.starters, n))
+
+    @app.post("/api/ask")
+    def ask_route():
+        body = request.get_json(silent=True)
+        if not isinstance(body, dict):
+            return bad_request(GENERIC_BAD_MSG)
+        cid = body.get("conversation_id")
+        question = body.get("question")
+        if not isinstance(cid, str) or not CONV_ID.match(cid) or not isinstance(question, str):
+            return bad_request(GENERIC_BAD_MSG)
+        question = normalize_question(question)
+        if not question:
+            return bad_request(EMPTY_QUESTION_MSG)
+        if len(question) > cfg.max_question_chars:
+            return bad_request(LONG_QUESTION_MSG)
+        client = client_for(active_provider_id())
+        history = store.history(cid, cfg.history_turns)
+        episode_shown = store.episode_shown(cid)
+        now = datetime.now(timezone.utc)
+        try:
+            result = ask(
+                question,
+                history,
+                llm=client,
+                cfg=cfg,
+                prompts=prompts,
+                episodes=episodes,
+                episode_shown=episode_shown,
+                rng=rng,
+            )
+        except LLMUnavailable:
+            store.add_turn(
+                conversation_id=cid,
+                created_at=now,
+                question=question,
+                answer=cfg.canned["unavailable"],
+                kind="",
+                source="error",
+                reason="",
+                episode_id=None,
+                model="",
+                ms_classify=0,
+                ms_answer=0,
+                flagged=False,
+            )
+            return jsonify(error="model_unavailable", message=cfg.canned["unavailable"]), 503
+        turn_id = store.add_turn(
+            conversation_id=cid,
+            created_at=now,
+            question=question,
+            answer=result.answer,
+            kind=result.kind,
+            source=result.source,
+            reason=result.reason,
+            episode_id=result.episode.id if result.episode else None,
+            model=result.model,
+            ms_classify=result.ms_classify,
+            ms_answer=result.ms_answer,
+            flagged=result.flagged,
+        )
+        episode = (
+            {"id": result.episode.id, "display": result.episode.display}
+            if result.episode
+            else None
+        )
+        return jsonify(
+            turn_id=turn_id,
+            answer=result.answer,
+            kind=result.kind,
+            source=result.source,
+            suggestion=result.suggestion,
+            episode=episode,
+        )
+
+    @app.get("/api/parent/status")
+    def parent_status():
+        if not authorized():
+            return jsonify(error="unauthorized"), 401
+        pid = active_provider_id()
+        provider = cfg.provider(pid)
+        client = client_for(pid)
+        try:
+            model = client.model_name()
+        except LLMUnavailable:
+            model = None
+        return jsonify(
+            provider={"id": provider.id, "label": provider.label},
+            model=model,
+            reachable=client.ping(),
+        )
+
+    @app.get("/api/parent/providers")
+    def parent_providers():
+        if not authorized():
+            return jsonify(error="unauthorized"), 401
+        return jsonify(
+            providers=[{"id": p.id, "label": p.label} for p in cfg.providers],
+            active=active_provider_id(),
+        )
+
+    @app.put("/api/parent/providers")
+    def parent_set_provider():
+        if not authorized():
+            return jsonify(error="unauthorized"), 401
+        body = request.get_json(silent=True)
+        pid = body.get("active") if isinstance(body, dict) else None
+        if not isinstance(pid, str) or pid not in provider_ids:
+            return bad_request("Unknown provider id.")
+        store.set_setting("provider", pid)
+        return jsonify(active=pid)
+
+    @app.get("/api/parent/conversations")
+    def parent_conversations():
+        if not authorized():
+            return jsonify(error="unauthorized"), 401
+        flagged_only = request.args.get("flagged") == "1"
+        try:
+            limit = int(request.args.get("limit", 50))
+        except (TypeError, ValueError):
+            limit = 50
+        return jsonify(conversations=store.conversations(flagged_only=flagged_only, limit=limit))
+
+    @app.delete("/api/parent/conversations")
+    def parent_delete_conversations():
+        if not authorized():
+            return jsonify(error="unauthorized"), 401
+        return jsonify(deleted=store.delete_all())
+
+    return app

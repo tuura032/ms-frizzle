@@ -482,7 +482,7 @@ Lanes: stories 2, 3 and 4 only need story 1 and touch different files, so two wo
   **Depends:** #2, #3. **Files:** frizzle/pipeline.py, tests/test_pipeline.py
   **Done when:** `python -m pytest` passes.
 
-- [ ] **#6 Flask app, CLI and smoke test.** `app.py` routes (section 3 table, R13, R16, D10 prune at startup),
+- [x] **#6 Flask app, CLI and smoke test.** `app.py` routes (section 3 table, R13, R16, D10 prune at startup),
   `__main__.py` (`serve`; `eval` may print "not built yet" until #9), `scripts/smoke.py`: starts the app with FakeLLM
   and a temp DB on a free port using `werkzeug.serving.make_server` in a thread, makes real HTTP requests (GET `/`,
   `/parent`, `/api/health`, `/api/starters`; one learning ask; a parent call with wrong and right pin), prints
