@@ -2,7 +2,56 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Grown-ups — Ask Ms. Frizzle</title>
+  <link rel="stylesheet" href="/static/style.css">
 </head>
-<body></body>
+<body>
+  <div class="app">
+    <header class="bus-header">
+      <span class="bus" aria-hidden="true">🚌</span>
+      <h1>Grown-ups</h1>
+      <a class="back-link" href="/">Kids' page</a>
+    </header>
+
+    <main class="main">
+      <form id="pin-form" class="pin-form">
+        <label for="pin-input">Parent PIN</label>
+        <input type="password" id="pin-input" autocomplete="off" aria-label="Parent PIN">
+        <button type="submit">Unlock</button>
+        <div id="pin-error" class="pin-error" hidden>Wrong PIN</div>
+      </form>
+
+      <div id="parent-main" class="parent-main" hidden>
+        <section class="panel">
+          <h2 class="panel-title">Model provider</h2>
+          <div id="status" class="status">Loading…</div>
+          <div class="provider-row">
+            <select id="provider-select" aria-label="Model provider"></select>
+            <button id="provider-save" type="button">Save</button>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="transcript-bar">
+            <h2 class="panel-title">Transcript</h2>
+            <div class="transcript-actions">
+              <label class="flagged-only-label">
+                <input type="checkbox" id="flagged-only">
+                <span>Flagged only</span>
+              </label>
+              <button id="delete-all-btn" type="button">Delete all</button>
+            </div>
+          </div>
+          <div id="conversations" class="conversations"></div>
+        </section>
+      </div>
+    </main>
+
+    <footer class="footer">
+      <a id="back-link-footer" class="footer-link" href="/">Back to Ask Ms. Frizzle</a>
+    </footer>
+  </div>
+  <script src="/static/parent.js"></script>
+</body>
 </html>

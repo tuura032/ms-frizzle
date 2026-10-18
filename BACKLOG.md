@@ -499,7 +499,7 @@ Lanes: stories 2, 3 and 4 only need story 1 and touch different files, so two wo
   every ID/class from the kid-page contract appears in index.html or app.js (add a pytest that greps for them);
   WORKLOG lists the looks and speech as `UNVERIFIED:`.
 
-- [ ] **#8 Grownups page.** `static/parent.html`, `parent.js` (styles appended to `style.css`) for R28–R31.
+- [x] **#8 Grownups page.** `static/parent.html`, `parent.js` (styles appended to `style.css`) for R28–R31.
   **Depends:** #7. **Files:** frizzle/static/parent.html, frizzle/static/parent.js, frizzle/static/style.css
   **Done when:** `node --check frizzle/static/parent.js` passes; `python -m pytest` and `python scripts/smoke.py` pass;
   a pytest greps parent.html/parent.js for every grownups-page ID/class.

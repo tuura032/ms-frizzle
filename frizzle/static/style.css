@@ -16,6 +16,8 @@
   --card-edge: #f0d78a;
   --muted: #8b86a6;
   --focus: #2f6df6;
+  --flag-bg: #fff0e8;
+  --flag-edge: #f0b48f;
 }
 
 * {
@@ -326,4 +328,217 @@ input:focus {
 
 [hidden] {
   display: none !important;
+}
+
+/* ---- Grownups page (R28-R31) ---- */
+
+.back-link {
+  font-size: 15px;
+  color: #4a3600;
+  text-decoration: underline;
+}
+
+.pin-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 18px;
+  background: #fff;
+  border: 2px solid var(--frizzle-purple);
+  border-radius: 14px;
+}
+
+.pin-form label {
+  font-size: 16px;
+}
+
+.pin-form input {
+  flex: 1;
+  min-width: 140px;
+  min-height: 44px;
+  padding: 10px 14px;
+  font-size: 18px;
+  font-family: inherit;
+  color: var(--ink);
+  background: #fff;
+  border: 2px solid var(--frizzle-purple);
+  border-radius: 12px;
+}
+
+.pin-form button {
+  min-height: 44px;
+  padding: 8px 16px;
+  font-size: 16px;
+  font-family: inherit;
+  color: #fff;
+  background: var(--frizzle-purple);
+  border: none;
+  border-radius: 12px;
+  cursor: pointer;
+}
+
+.pin-error {
+  flex-basis: 100%;
+  color: var(--error-ink);
+  font-size: 16px;
+}
+
+.panel {
+  margin-bottom: 16px;
+  padding: 14px 16px;
+  background: #fff;
+  border: 2px solid var(--kid-edge);
+  border-radius: 14px;
+}
+
+.panel-title {
+  margin: 0 0 10px;
+  font-size: 18px;
+}
+
+.status {
+  font-size: 16px;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.provider-row {
+  display: flex;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+#provider-select {
+  flex: 1;
+  min-height: 44px;
+  padding: 8px 12px;
+  font-size: 16px;
+  font-family: inherit;
+  color: var(--ink);
+  background: #fff;
+  border: 2px solid var(--frizzle-purple);
+  border-radius: 12px;
+}
+
+#provider-save {
+  min-height: 44px;
+  padding: 8px 16px;
+  font-size: 16px;
+  font-family: inherit;
+  color: #fff;
+  background: var(--frizzle-purple);
+  border: none;
+  border-radius: 12px;
+  cursor: pointer;
+}
+
+.transcript-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.transcript-actions {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.flagged-only-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 16px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.flagged-only-label input {
+  width: 22px;
+  height: 22px;
+}
+
+#delete-all-btn {
+  min-height: 44px;
+  padding: 8px 14px;
+  font-size: 16px;
+  font-family: inherit;
+  color: #fff;
+  background: var(--error-ink);
+  border: none;
+  border-radius: 12px;
+  cursor: pointer;
+}
+
+.conv {
+  padding: 12px 14px;
+  margin-bottom: 12px;
+  background: #fff;
+  border: 2px solid var(--kid-edge);
+  border-radius: 12px;
+}
+
+.conv.flagged {
+  background: var(--flag-bg);
+  border-color: var(--flag-edge);
+}
+
+.conv-head {
+  margin-bottom: 8px;
+  font-size: 15px;
+  font-weight: bold;
+  color: var(--muted);
+}
+
+.turn {
+  padding: 10px 0 0;
+  margin-top: 10px;
+  border-top: 2px solid #f0e9fb;
+}
+
+.turn.flagged {
+  background: var(--flag-bg);
+  border: 2px solid var(--flag-edge);
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin-left: -12px;
+  margin-right: -12px;
+}
+
+.kind-badge {
+  display: inline-block;
+  padding: 2px 10px;
+  font-size: 13px;
+  color: var(--frizzle-purple);
+  background: var(--frizzle-purple-soft);
+  border: 1px solid var(--frizzle-purple);
+  border-radius: 999px;
+}
+
+.turn-q {
+  margin-bottom: 6px;
+}
+
+.turn-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.turn-a {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.empty {
+  padding: 16px;
+  text-align: center;
+  color: var(--muted);
 }
