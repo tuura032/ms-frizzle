@@ -67,8 +67,37 @@ body {
   color: #4a3600;
 }
 
-.bus-header .bus {
-  font-size: 30px;
+.bus-header .avatar {
+  width: 44px;
+  height: 44px;
+  flex: none;
+}
+
+/* start-screen picture: shown until the first question */
+.hero {
+  display: block;
+  width: 100%;
+  max-width: 420px;
+  max-height: 34vh;
+  object-fit: contain;
+  margin: 4px auto 6px;
+}
+
+.hero[hidden] {
+  display: none;
+}
+
+.msg.frizzle .bubble-avatar {
+  float: left;
+  width: 36px;
+  height: 36px;
+  margin: 0 10px 4px 0;
+}
+
+.msg.frizzle .speak-btn,
+.msg.frizzle .episode-card,
+.msg.frizzle .suggestion {
+  clear: both;
 }
 
 .bus-header .gecko {

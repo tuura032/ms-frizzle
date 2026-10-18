@@ -83,3 +83,10 @@ def test_real_episodes_unique_ids_lower_keywords_display_prefix():
     for ep in EPISODES:
         assert all(kw == kw.lower() for kw in ep.keywords)
         assert ep.display.startswith("The Magic School Bus")
+
+
+def test_r5_question_match_beats_answer_only_matches():
+    answer = ("About sixty-six million years ago, a giant space rock hit the Earth. This is the main reason most "
+              "non-bird dinosaurs went extinct. Some animals, like birds and small mammals, survived.")
+    got = match_episode("Why did the dinosaurs die?", answer, EPISODES, 2)
+    assert got is not None and got.id == "the-busasaurus"

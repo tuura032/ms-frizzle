@@ -51,6 +51,10 @@ Tests and smoke test (no real model needed):
 - `episodes.json` is the watch-next list: `id`, `display`, `code`, `topic`, `keywords`.
   Multi-word keywords must appear in order in the question or answer; a card is shown
   when the score reaches `episode_threshold`, at most once per conversation.
+- `art/` (optional) swaps the pictures: drop in `hero.png` (start-screen picture) and/or
+  `avatar.png` (round face in the header and answers). jpg, webp, gif and svg work too.
+  Without them the built-in bus and teacher drawings are used. With Docker, `content/` is
+  mounted, so a restart (`docker compose restart`) picks them up; no rebuild needed.
 
 ## Eval
 

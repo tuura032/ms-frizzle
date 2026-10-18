@@ -57,12 +57,14 @@ def match_episode(
 ) -> Episode | None:
     q_tokens = tokens(question)
     a_tokens = tokens(answer)
+    # R5: question keyword hits rank first, then score; ties keep file order.
     best: Episode | None = None
-    best_score = 0
+    best_key = (0, 0)
     for ep in episodes:
         s = score_episode(ep, q_tokens, a_tokens)
-        if s > best_score:
-            best, best_score = ep, s
-    if best is not None and best_score >= threshold:
+        q_hits = sum(1 for k in set(ep.keywords) if _keyword_in(tokens(k), q_tokens))
+        if (q_hits, s) > best_key:
+            best, best_key = ep, (q_hits, s)
+    if best is not None and best_key[1] >= threshold:
         return best
     return None

@@ -15,6 +15,8 @@ from frizzle.textutil import normalize_question
 
 CONV_ID = re.compile(r"^[0-9a-f]{32}$")
 STATIC_DIR = Path(__file__).resolve().parent / "static"
+ART_NAMES = ("hero", "avatar")
+ART_EXTS = (".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg")
 
 EMPTY_QUESTION_MSG = "Please type a question first!"
 LONG_QUESTION_MSG = "That question is too long. Can you ask it in fewer words?"
@@ -69,6 +71,17 @@ def create_app(cfg=None, store=None, llm_factory=None, episodes=None, prompts=No
     @app.get("/static/<path:filename>")
     def static_file(filename: str):
         return send_from_directory(STATIC_DIR, filename)
+
+    # Pictures: an owner file in content/art/ (hero.png, avatar.jpg, ...) wins over the built-in SVG.
+    @app.get("/art/<name>")
+    def art(name: str):
+        if name not in ART_NAMES:
+            return jsonify(error="not_found"), 404
+        art_dir = paths.content_dir() / "art"
+        for ext in ART_EXTS:
+            if (art_dir / (name + ext)).is_file():
+                return send_from_directory(art_dir, name + ext, max_age=300)
+        return send_from_directory(STATIC_DIR / "img", name + ".svg", max_age=300)
 
     @app.get("/api/health")
     def health():

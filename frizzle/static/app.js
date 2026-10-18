@@ -7,6 +7,7 @@
 
   var chat = document.getElementById("chat");
   var startersEl = document.getElementById("starters");
+  var heroEl = document.getElementById("hero");
   var askForm = document.getElementById("ask-form");
   var questionEl = document.getElementById("question");
   var askBtn = document.getElementById("ask-btn");
@@ -111,6 +112,7 @@
 
   function hideStarters() {
     startersEl.hidden = true;
+    heroEl.hidden = true;
     startersEl.textContent = "";
   }
 
@@ -185,6 +187,10 @@
 
   function onAnswer(data) {
     var msg = el("div", "msg frizzle");
+    var face = el("img", "bubble-avatar");
+    face.src = "/art/avatar";
+    face.alt = "";
+    msg.appendChild(face);
     var paragraphs = String(data.answer || "").split("\n\n");
     paragraphs.forEach(function (p) {
       if (p !== "") {
@@ -248,6 +254,7 @@
     questionEl.disabled = false;
     askBtn.disabled = false;
     newBtn.hidden = true;
+    heroEl.hidden = false;
     questionEl.focus();
     loadStarters();
   }

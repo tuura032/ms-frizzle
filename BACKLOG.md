@@ -66,6 +66,10 @@ Decided by the planner (all **(provisional)**; change them here, not in code):
 - D15. v1 supports provider `type = "openai"` only (any OpenAI-compatible server). `type = "anthropic"` is reserved for
   v1.1 and rejected by config validation with "provider type 'anthropic' is not supported yet". *(provisional)*
 
+- D16. Pictures: `GET /art/hero` (start-screen bus scene, hidden after the first question) and `GET /art/avatar`
+  (header and each Frizzle bubble). An owner file `content/art/<name>.{png,jpg,jpeg,webp,gif,svg}` wins; otherwise
+  the built-in original SVG in `frizzle/static/img/` is served. Other names → 404. *(added 2026-10-18)*
+
 ## 3. The contract
 
 Names below are fixed. Tests import them.
@@ -303,8 +307,9 @@ sent to the model.
   consecutively. `"solar system"` matches `[..., "the", "solar", "system", ...]`, not `["solar", "power", "system"]`.
 - **R4. Score.** For each keyword of the episode, counted once even if repeated: 2 if it matches the question tokens,
   else 1 if it matches the answer tokens, else 0. Sum = score.
-- **R5. Match.** The episode with the highest score wins if score ≥ `threshold`; ties go to the earlier episode in file
-  order; else `None`. Worked examples (threshold 2, the real `content/episodes.json`):
+- **R5. Match.** Rank episodes by (number of keywords matched in the question, score), highest first; ties go to the
+  earlier episode in file order. The top episode wins if its score ≥ `threshold`; else `None`. A question match always
+  beats answer-only matches. Worked examples (threshold 2, the real `content/episodes.json`):
   - Q "Why do volcanoes erupt?", A "Deep underground, rock gets so hot it melts into magma. The magma pushes up and
     bursts out as lava!" → `blows-its-top` (volcanoes 2 + erupt 2 + magma 1 + lava 1 = 6; `meets-molly-cule` gets 1 for "melts").
   - Q "How many legs does a spider have?", A "Eight! Insects like ants have six." → `spins-a-web` (spider 2;
@@ -314,6 +319,8 @@ sent to the model.
     beats `claw-and-order` (birds 2; "bird" is a different token from "birds", so it adds nothing).
   - Q "Why is the sky blue?", A "Sunlight looks white, but it's really all the colors of the rainbow mixed together."
     → `makes-a-rainbow` (colors 1 + rainbow 1 = 2).
+  - Q "Why did the dinosaurs die?", A "... most non-bird dinosaurs went extinct ... some animals, like birds, survived."
+    → `the-busasaurus` (1 question hit, score 2) beats `claw-and-order` (0 question hits, bird 1 + birds 1 = 2).
   - Tie (synthetic list `[A(keywords ["cat"]), B(keywords ["cat"])]`): Q "Does a cat purr?" → A.
 
 ### Text cleanup
