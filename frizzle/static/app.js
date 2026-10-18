@@ -4,6 +4,7 @@
   var GENERIC_BAD = "Something went wrong. Try again!";
   var NETWORK_MSG = "The Magic School Bus is in the shop for a tune-up. Try again in a minute!";
   var AUTOREAD_KEY = "frizzle.autoread";
+  var HOW_QUESTION = "How do we know?";
 
   var chat = document.getElementById("chat");
   var startersEl = document.getElementById("starters");
@@ -121,6 +122,14 @@
     newBtn.hidden = false;
   }
 
+  // R32: only the newest answer may keep a "How do we know?" button.
+  function removeHowBtns() {
+    var btns = chat.querySelectorAll(".how-btn");
+    for (var i = 0; i < btns.length; i++) {
+      btns[i].parentNode.removeChild(btns[i]);
+    }
+  }
+
   function scrollBottom() {
     var last = chat.lastElementChild;
     if (last && last.scrollIntoView) {
@@ -165,7 +174,7 @@
       .then(function (result) {
         thinking.hidden = true;
         if (result.ok) {
-          onAnswer(result.data);
+          onAnswer(result.data, question);
         } else if (result.status === 400) {
           showError(result.data.message || GENERIC_BAD, false, null);
         } else {
@@ -185,7 +194,8 @@
       });
   }
 
-  function onAnswer(data) {
+  function onAnswer(data, question) {
+    removeHowBtns();
     var msg = el("div", "msg frizzle");
     var face = el("img", "bubble-avatar");
     face.src = "/art/avatar";
@@ -221,6 +231,21 @@
       msg.appendChild(sug);
     }
 
+    // R32: only on a model answer to a learning question, and not right after
+    // asking "How do we know?" itself.
+    if (
+      data.kind === "learning" &&
+      data.source === "model" &&
+      question !== HOW_QUESTION
+    ) {
+      var howBtn = el("button", "how-btn", "🔍 How do we know?");
+      howBtn.type = "button";
+      howBtn.addEventListener("click", function () {
+        askQuestion(HOW_QUESTION, true);
+      });
+      msg.appendChild(howBtn);
+    }
+
     chat.appendChild(msg);
     if (hasSpeech && autoread.checked) {
       speak(data.answer);
@@ -247,6 +272,7 @@
   // ---- New adventure (R25) ----
   function newAdventure() {
     stopSpeaking();
+    removeHowBtns();
     chat.textContent = "";
     conversationId = newConversationId();
     inFlight = false;

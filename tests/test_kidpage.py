@@ -30,6 +30,7 @@ KID_CLASSES = [
     "suggestion",
     "retry-btn",
     "starter",
+    "how-btn",
 ]
 
 
@@ -45,6 +46,10 @@ def test_question_maxlength_300():
 def test_kid_classes_in_contract():
     for c in KID_CLASSES:
         assert c in COMBINED, f"missing class {c}"
+
+
+def test_how_btn_styled():
+    assert ".how-btn" in CSS
 
 
 def test_no_external_urls_or_cdn():

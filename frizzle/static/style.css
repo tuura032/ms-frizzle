@@ -97,7 +97,8 @@ body {
 
 .msg.frizzle .speak-btn,
 .msg.frizzle .episode-card,
-.msg.frizzle .suggestion {
+.msg.frizzle .suggestion,
+.msg.frizzle .how-btn {
   clear: both;
 }
 
@@ -210,6 +211,26 @@ body {
 
 .suggestion:hover {
   background: var(--frizzle-purple-soft);
+}
+
+.how-btn {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 10px;
+  padding: 8px 12px;
+  font-size: 16px;
+  font-family: inherit;
+  color: #fff;
+  background: var(--frizzle-purple);
+  border: 2px solid var(--frizzle-purple);
+  border-radius: 12px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.how-btn:hover {
+  background: #6430cf;
 }
 
 .episode-card {
