@@ -24,9 +24,8 @@ has open items, those come first. `BRIEF.md` is background; BACKLOG.md is what y
    - Run every other command in the story's **Done when** line, e.g. `python scripts/smoke.py` (from story 6 on)
      and `node --check frizzle/static/app.js` (UI stories).
    - Never start a server in the foreground: it never exits. Use `scripts/smoke.py`, which stops by itself.
-   - Tests never call the real model server or the Anthropic API. Use `FakeLLM`, the stub server from
-     `tests/test_llm.py`, or a monkeypatched fake `anthropic.Anthropic`. Only "Done when" checks that say "live"
-     talk to the llm-box. There is no Anthropic API key in the build environment; that is expected.
+   - Tests never call the real model server or any internet service. Use `FakeLLM` or a stub HTTP server like the
+     one in `tests/test_llm.py`. Only "Done when" checks that say "live" talk to the llm-box.
    - Don't hide exit codes: `cmd | tail` reports tail's success, not cmd's.
 5. Tick the story in BACKLOG.md (`- [x]`), append a WORKLOG.md entry, and commit everything:
    `git add -A && git commit -m "story #n: <summary>"`.
@@ -42,9 +41,9 @@ with a one-line note, verify (step 4), log, and commit as `fix: BUGS.md B1..Bn`.
 
 ## Rules
 - Never delete, skip or weaken a test to make it pass. Never edit the contract or rules of BACKLOG.md
-  (sections 3, 4 and 7.1–7.3); if one looks wrong, say so in WORKLOG.md and follow it anyway.
-- Dependencies: `flask`, `gunicorn`, `pytest`, and (from v1.1) `anthropic` only. The local-model client uses
-  `urllib.request`; Claude calls use the official `anthropic` SDK. No CDNs or external URLs in the frontend.
+  (sections 3, 4, 7 and 8 decisions, contract and rules); if one looks wrong, say so in WORKLOG.md and follow it anyway.
+- Dependencies: `flask`, `gunicorn`, `pytest` only. HTTP calls use `urllib.request`. No CDNs or external URLs in the
+  frontend.
 - Pure modules (`config`, `episodes`, `textutil`, `pipeline`, `store`) never read the clock; time comes in as an argument.
 - Text the kid page displays never contains model names, provider names, or the words "AI" / "model". (JSON keys
   and error codes like `model_unavailable` are fine; they are never shown.)

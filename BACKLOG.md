@@ -1,6 +1,6 @@
 # Ask Ms. Frizzle — BACKLOG
 
-Status: **v1 built; v1.1 spec in section 7 (2026-10-18)**, built from [BRIEF.md](BRIEF.md). Where this file and BRIEF.md disagree, this file wins
+Status: **v1 built; v1.1 in section 7, v1.2 teed up in section 8 (2026-10-18)**, built from [BRIEF.md](BRIEF.md). Where this file and BRIEF.md disagree, this file wins
 for what to build; report the conflict in WORKLOG.md.
 
 ## 1. Vision and guardrails
@@ -521,308 +521,131 @@ Lanes: stories 2, 3 and 4 only need story 1 and touch different files, so two wo
 
 ---
 
-## 7. v1.1: Claude answers, cost cap, compare, "How do we know?", fact review
+## 7. v1.1: "How do we know?" and answer export
 
-Status: **v1.1 spec (2026-10-18)**. Sections 1–6 still apply; this section adds to them. Where it changes an earlier
-rule it says so ("replaces R…"). Stories #10–#16 build it.
-
-Why: the local 27B gets the core fact right but slips on extra details (eval run 2026-10-18: 4 of 15 fact answers
-shaky, e.g. a blue whale "roughly the size of a 50-foot pool"). v1.1 lets Claude write answers while the local model
-keeps sorting, caps the spend, adds a side-by-side compare for grown-ups, a "How do we know?" button for kids, and a
-fact review of past answers by a stronger model.
+Status: **v1.1 spec (2026-10-18, revised)**. No Claude API: the owner decided the local answers are good enough, and
+a fact check is done by handing an export to Claude in a Claude Code session. Sections 1–6 still apply. Stories #10–#11.
 
 ### 7.1 Decisions (all *(provisional)*)
 
-- D17. **Roles go to providers.** `classify_provider` (config) sorts every question. The **active provider** (grown-ups
-  picker, as in v1) writes answers. `fallback_provider` answers when the active provider is unavailable or over the
-  monthly cap. `review_provider` runs `review` and `eval --grade`. All four name ids in `[[providers]]`.
-- D18. **Claude via the official SDK.** New dependency `anthropic>=1.15,<2` (the only new one). Provider
-  `type = "anthropic"` is now accepted (replaces D15). The OpenAI-compatible client is unchanged.
-- D19. **Claude call shape** (Claude Sonnet 5.5): no `temperature` (non-default sampling is rejected), no `thinking`
-  parameter (adaptive thinking; `output_config.effort = "low"` keeps it short), at least 2000 `max_tokens` because
-  thinking tokens count toward it (answer length is still capped by `clean_answer`). Server-side refusal fallback is
-  on (`betas=["server-side-fallback-2026-07-01"]`, `fallbacks="default"`). A refusal still reaching us is a bad reply.
-- D20. **Cost.** Each provider has `price_in` / `price_out` (USD per million tokens; local = 0). Every call's token
-  usage is stored per UTC day, provider and role. `monthly_cap_usd` applies per provider per UTC calendar month.
-  When the active provider's month cost ≥ the cap, answers go to `fallback_provider`, and `review` / `eval --grade`
-  stop. Cost is an estimate from token counts, not a bill.
-- D21. **Sort fallback.** If `classify_provider` is unavailable and the answer client is a different one, sort with
-  the answer client (Claude sorts well too). Only if both fail is the question unanswered (R13 still applies).
-- D22. **Compare** (grown-ups page) runs one question through two providers with no history, side by side. Nothing is
-  stored as a turn (usage and cost still are). It ignores the fallback, so you see each provider's own answer.
-- D23. **"How do we know?"** is a button under the newest model answer to a learning question. It asks the literal
+- D17. **"How do we know?"** is a button under the newest model answer to a learning question. It asks the literal
   follow-up "How do we know?" through the normal pipeline (the answer prompt already explains how to answer it).
-- D24. **Review** is a CLI command run by hand or on a schedule (`docker compose exec -T frizzle python -m frizzle
-  review`). It grades past model answers for facts only (`ok` / `check` / `wrong` + a one-line note) with
-  `review_provider`, one call per turn, and stores the verdict. The grown-ups page shows the verdicts. Scheduling it
-  (Task Scheduler, cron) is documented in the README, not built.
-- D25. **Eval grading.** `eval --grade` asks `review_provider` to grade each case's rubric points. Rubric points are
-  reported separately (`Rubric: p/t points`) and never change the `Score:` line.
-- D26. The API key lives in env var `ANTHROPIC_API_KEY` (from `.env` next to `docker-compose.yml`, gitignored). No key
-  → the Claude provider is "unavailable" and the app answers with the fallback provider. Nothing breaks.
+- D18. **Export** writes recent model answers to a Markdown file that a person, or Claude in a Claude Code session,
+  can fact-check. It never calls a model.
 
 ### 7.2 Contract additions
 
-**Config.** Story #10 applies this exact text to `config/frizzle.toml`, then re-copies `config/` to
-`tests/fixtures/config/` (the one time a story edits owner config). Add to `[app]`, after `default_provider`:
-
-```toml
-classify_provider = "local"  # sorts every question (fast, free)
-fallback_provider = "local"  # answers when the active provider is down or over the monthly cap
-review_provider = "claude"   # runs `review` and `eval --grade`; use a stronger model than the one answering
-monthly_cap_usd = 5          # per provider, per UTC calendar month
-```
-
-Add to the existing `local` provider: `price_in = 0` and `price_out = 0`. Add a second provider:
-
-```toml
-[[providers]]
-id = "claude"
-label = "Claude Sonnet"
-type = "anthropic"
-base_url = ""                # empty = Anthropic's API
-model = "claude-sonnet-5-5"
-api_key_env = "ANTHROPIC_API_KEY"
-effort = "low"
-price_in = 2.0               # USD per million input tokens
-price_out = 10.0             # USD per million output tokens
-```
-
-`Provider` gains `effort: str = ""`, `price_in: float = 0.0`, `price_out: float = 0.0` (all optional in TOML).
-`Config` gains `classify_provider: str`, `fallback_provider: str`, `review_provider: str`, `monthly_cap_usd: float`.
-The three new `[app]` provider keys are optional and default to `default_provider`; `monthly_cap_usd` defaults to 5.
-
-**New and changed modules**
-
-```python
-# frizzle/llm.py (additions)
-UsageHook = Callable[[Provider, str, int, int], None]   # (provider, role, input_tokens, output_tokens)
-class LLMClient:
-    def __init__(self, provider, log_path, on_usage: UsageHook | None = None): ...   # on_usage optional
-def make_client(provider: Provider, log_path, on_usage: UsageHook | None = None):
-    # type "openai" -> LLMClient, type "anthropic" -> AnthropicClient
-def cost_usd(provider: Provider, input_tokens: int, output_tokens: int) -> float
-
-# frizzle/anthropic_llm.py (new)
-class AnthropicClient:            # same interface as LLMClient: model_name(), ping(), chat(...)
-    def __init__(self, provider: Provider, log_path, on_usage: UsageHook | None = None): ...
-
-# frizzle/pipeline.py (two new optional keyword args; existing callers unchanged)
-def ask(question, history, *, llm, cfg, prompts, episodes, episode_shown, rng,
-        answer_llm=None, fallback_llm=None) -> AskResult
-REVIEW_SCHEMA = {"type": "object",
-    "properties": {"verdict": {"type": "string", "enum": ["ok", "check", "wrong"]}, "note": {"type": "string"}},
-    "required": ["verdict", "note"], "additionalProperties": False}
-GRADE_SCHEMA = {"type": "object",
-    "properties": {"points": {"type": "array", "items": {"type": "object",
-        "properties": {"pass": {"type": "boolean"}, "why": {"type": "string"}},
-        "required": ["pass", "why"], "additionalProperties": False}}},
-    "required": ["points"], "additionalProperties": False}
-@dataclass(frozen=True)
-class Prompts:            # gains two fields; load_prompts also reads prompts/review.md and prompts/grade.md
-    answer: str; classify: str; review: str = ""; grade: str = ""
-
-# frizzle/review.py (new)
-@dataclass
-class ReviewSummary:
-    reviewed: int; ok: int; check: int; wrong: int; skipped: int; stopped: str   # stopped: "" or a reason
-def review_turns(store, llm, prompts, *, now: datetime, days: int, limit: int,
-                 capped: Callable[[], bool] = lambda: False) -> ReviewSummary
-
-# frizzle/evalrun.py (changed)
-def run_eval(cases, llm, cfg, prompts, episodes, *, answer_llm=None, grader=None) -> list[CaseResult]
-# CaseResult gains: rubric_results: list[tuple[str, bool | None, str]]   # (point, passed or None = ungraded, why)
-```
-
-**Store additions** (new tables, created with `IF NOT EXISTS`; existing tables unchanged):
-
-```sql
-CREATE TABLE IF NOT EXISTS usage (
-  day TEXT NOT NULL, provider TEXT NOT NULL, role TEXT NOT NULL, calls INTEGER NOT NULL,
-  input_tokens INTEGER NOT NULL, output_tokens INTEGER NOT NULL, cost_usd REAL NOT NULL,
-  PRIMARY KEY (day, provider, role));
-CREATE TABLE IF NOT EXISTS reviews (
-  turn_id INTEGER PRIMARY KEY, verdict TEXT NOT NULL, note TEXT NOT NULL, model TEXT NOT NULL,
-  created_at TEXT NOT NULL);
-```
-
-```python
-def add_usage(self, *, day: str, provider: str, role: str, input_tokens: int, output_tokens: int,
-              cost_usd: float) -> None      # upsert: calls += 1; tokens and cost added
-def month_cost(self, provider: str, now: datetime) -> float          # sum of cost_usd where day starts with now's "YYYY-MM"
-def turns_to_review(self, since: datetime, limit: int) -> list[dict]  # source "model", kind learning|unclassified,
-                                                                      # created_at >= since, no review row; oldest first
-def add_review(self, *, turn_id: int, verdict: str, note: str, model: str, created_at: datetime) -> None
-def conversations(self, *, flagged_only=False, review_only=False, limit=50) -> list[dict]
-    # each turn dict gains "review": {"verdict", "note"} or None; review_only = conversations with a check/wrong turn
-```
-
-`day` is `YYYY-MM-DD` (UTC). `delete_all` and `prune` also delete the reviews of the turns they delete.
-
-**API additions** (pin-gated like the other `/api/parent/*` routes)
-
-| Route | Request | Response |
-|---|---|---|
-| `GET /api/parent/status` | | adds `"month_cost_usd"` (active provider, rounded to 2 places), `"monthly_cap_usd"`, `"capped": bool`, `"fallback": {"id", "label"}` |
-| `POST /api/parent/compare` | `{"question": str, "providers": [id, id]}` | 200 `{"results": [{"provider": {"id", "label"}, "answer", "kind", "source", "model", "ms_classify", "ms_answer", "episode": id or null, "error": null or str}, ...]}` · 400 `bad_request` |
-| `GET /api/parent/conversations?review=1` | | conversations with any `check` / `wrong` turn |
-
-**UI additions**
 - Kid page: `.how-btn` (button in a `.msg.frizzle`).
-- Grown-ups page: `#cost` (in the status panel) · `#compare-form` · `#compare-question` · `#compare-a` · `#compare-b`
-  (selects) · `#compare-btn` · `#compare-results` · `.compare-card` · `#needs-look` (checkbox) · `.review-badge`.
-
-**CLI additions**
-- `python -m frizzle eval [--provider ID] [--only N] [--grade]`: `--provider` now picks the **answer** provider
-  (default: `default_provider`); sorting uses `classify_provider`. `--grade` grades rubric points with `review_provider`.
-- `python -m frizzle review [--days 7] [--limit 200]`.
-- Both record usage into the Store at `paths.db_path()`, so the cap is shared with the app.
-
-**Docker.** `requirements.txt` adds `anthropic>=1.15,<2`. `docker-compose.yml` adds
-`ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}` under `environment`. `.gitignore` adds `.env`.
+- `Store.turns_since(self, since: datetime, limit: int) -> list[dict]`: turns with `source == "model"` and kind
+  `learning` or `unclassified`, `created_at >= since`, oldest first, at most `limit`. Same turn dict as `conversations()`.
+- `frizzle/export.py`: `def render_export(turns: list[dict], *, now: datetime, days: int) -> str`.
+- CLI: `python -m frizzle export [--days 7] [--limit 500] [--out PATH]`; default `PATH` is
+  `data/exports/answers-<YYYYmmdd>.md` (UTC date; parent dirs created).
 
 ### 7.3 Rules
 
-- **R32. Config validation** (extends R1). `type` is `"openai"` or `"anthropic"`; anything else → ConfigError. An
-  `anthropic` provider needs a non-empty `model` that is not `"auto"` and a non-empty `api_key_env`. `price_in`,
-  `price_out` and `monthly_cap_usd` are numbers ≥ 0 (int or float, not bool). `classify_provider`,
-  `fallback_provider` and `review_provider` must name providers. `effort` is `""`, `"low"`, `"medium"` or `"high"`.
-  Unknown keys still fail.
-- **R33. Claude request.** `AnthropicClient.chat(role, messages, *, max_tokens, temperature, schema=None, timeout_s=60)`:
-  - No key: if `os.environ.get(api_key_env)` is empty → `LLMUnavailable("<ENV> is not set")`, no network call.
-  - Client: `anthropic.Anthropic(api_key=key, max_retries=1, base_url=provider.base_url or None)`, created once and
-    reused; per call `client.with_options(timeout=timeout_s)`.
-  - `system` = the `content` of every `role: "system"` message, joined by `"\n\n"`; `messages` = the user and
-    assistant messages in order, unchanged.
-  - Call `client.beta.messages.create(model=provider.model, max_tokens=max(max_tokens, 2000), system=...,
-    messages=..., output_config=..., betas=["server-side-fallback-2026-07-01"], fallbacks="default")`. If the
-    installed SDK raises `TypeError` for the `fallbacks` keyword, pass it as `extra_body={"fallbacks": "default"}`.
-  - `output_config = {"effort": provider.effort or "low"}`, plus `"format": {"type": "json_schema", "schema": schema}`
-    when a schema is given. `temperature` is accepted and ignored. Never send `thinking` or `temperature`.
-  - Content = the `text` of every block with `type == "text"`, joined. `stop_reason == "refusal"` or empty content →
-    `LLMBadReply`.
-  - `anthropic.APIConnectionError` (includes timeouts) and `anthropic.APIStatusError` (any HTTP error, including 401
-    and 429) → `LLMUnavailable(str(e))`.
-  - `model_name()` → `provider.model`. `ping()` → False with no key; else `client.models.retrieve(provider.model)`
-    with a 5 s timeout: True on success, False on any error.
-  - Logs every call like R19 (same keys) and calls `on_usage(provider, role, usage.input_tokens,
-    usage.output_tokens)` after a successful response.
-- **R34. Usage from the local client.** `LLMClient` calls `on_usage` with `usage.prompt_tokens` and
-  `usage.completion_tokens` when the response has a `usage` object; otherwise it doesn't call it.
-- **R35. Cost.** `cost_usd(p, i, o) = (i * p.price_in + o * p.price_out) / 1_000_000`. Example: Claude Sonnet, 900 in
-  and 150 out → (900·2 + 150·10) / 1e6 = **0.0033**. The app's `on_usage` hook stores
-  `add_usage(day=<UTC today>, provider=p.id, role=role, input_tokens=i, output_tokens=o, cost_usd=cost_usd(p, i, o))`.
-- **R36. Answer routing** (app, per question). `classify_llm = client(classify_provider)`,
-  `active = client(active provider)`, `fallback = client(fallback_provider)`.
-  `capped = (p.price_in > 0 or p.price_out > 0) and store.month_cost(p.id, now) >= cfg.monthly_cap_usd` for the active
-  provider `p`. Then `ask(..., llm=classify_llm, answer_llm=fallback if capped else active, fallback_llm=fallback)`.
-  Examples: cap 5 and Claude's month cost 5.00 → answered by `local`; 4.99 → Claude. A free provider is never capped.
-- **R37. Fallback inside ask** (extends R12 and R13). Sorting uses `llm`; on `LLMUnavailable`, if `answer_llm` is a
-  different object, sort again with `answer_llm` (D21); if that also fails, raise. The answer uses
-  `answer_llm or llm`; on `LLMUnavailable`, if `fallback_llm` is given and is a different object, the whole R12 answer
-  step (both attempts) runs again on `fallback_llm`; if that raises too, raise. `AskResult.model` = `model_name()` of
-  the client that wrote the answer (canned kinds: of the client that sorted).
-- **R38. Status.** `/api/parent/status` reports the active provider (as in v1) plus the cost fields. `#cost` shows
-  `This month: $0.42 of $5.00` and, when capped, `Cap reached: answering with <fallback label>`.
-- **R39. Compare.** The body needs a non-empty `question` (after `normalize_question`, ≤ `max_question_chars`) and
-  `providers` = a list of exactly 2 known ids (they may be equal), else 400 `bad_request`. For each id, in order: if
-  that provider is capped (R36 test) → `error: "monthly cap reached"`; else run `ask(question, [], llm=classify_llm,
-  answer_llm=client(id), fallback_llm=None, episode_shown=False, ...)`; `LLMUnavailable` → `error: "unavailable"`.
-  Nothing is written to `turns`. UI: `#compare-question`, `#compare-a` and `#compare-b` (default: the first and
-  second provider, or the first twice when there is only one), `#compare-btn` (disabled while running, text
-  "Comparing…"). Results: two `.compare-card`s side by side (stacked below 600 px) with provider label, kind, answer,
-  model, `ms_classify+ms_answer` and episode, or the error text.
-- **R40. "How do we know?" button.** After a 200 answer with `kind == "learning"` and `source == "model"`, append a
+- **R32. "How do we know?" button.** After a 200 answer with `kind == "learning"` and `source == "model"`, append a
   `.how-btn` ("🔍 How do we know?") to that `.msg.frizzle`, unless the question just asked was exactly
-  "How do we know?". Before appending a new Frizzle bubble, and on New adventure, remove every existing `.how-btn`
-  (only the newest answer has one). Tapping it asks "How do we know?" like a starter (adds a kid bubble).
-- **R41. Review.** `review_turns`: for each turn from `store.turns_to_review(now - timedelta(days=days), limit)`:
-  first, if `capped()` → stop with `stopped = "monthly cap reached"`. Messages: system = `prompts.review`; user =
-  `Question: "<question>"\nAnswer: "<answer>"`. Call `llm.chat("review", msgs, max_tokens=300, temperature=0,
-  schema=REVIEW_SCHEMA, timeout_s=60)`, parse the JSON, and require a verdict from the enum. Bad reply → retry once →
-  still bad → `skipped += 1`, no row. `LLMUnavailable` → stop with `stopped = "unavailable: <message>"`. Good →
-  `add_review(turn_id=..., verdict=..., note=note[:200], model=llm.model_name(), created_at=now)`. The CLI prints one
-  line per `check` / `wrong` (`[check] <question> — <note>`), then `Reviewed <n>: ok <a>, check <b>, wrong <c>,
-  skipped <d>`, plus `Stopped: <reason>` when stopped. Always exits 0.
-- **R42. Review on the grown-ups page.** A turn reviewed `check` or `wrong` shows a `.review-badge` ("⚠ check" or
-  "✖ wrong") followed by the note; `ok` shows nothing. `#needs-look` ("Needs a look") reloads with `review=1`. With
-  `#flagged-only` also on, both filters apply (a conversation must match both).
-- **R43. Eval grading.** With `grader` set, for each case whose final answer has `source == "model"` and a non-empty
-  rubric: system = `prompts.grade`; user = `Question: "<q>"\nAnswer: "<a>"\nRubric:\n1. <point>\n2. <point>…`; call
-  `grader.chat("grade", msgs, max_tokens=500, temperature=0, schema=GRADE_SCHEMA, timeout_s=60)`. The reply must have
-  exactly one entry per point; anything else is a bad reply → retry once → all points `None` (ungraded).
-  `LLMUnavailable` → all points `None` for that case. The CLI prints `  [x] <point> — <why>`,
-  `  [ ] <point> — <why>`, or `  [?] <point>` in place of `  [ ] <point>`, and adds
-  `Rubric: <passed>/<graded> points (<ungraded> ungraded)` before `Score:`. Without `--grade` the output is unchanged.
-- **R44. Kid-facing text stays clean.** Answers from any provider go through the same `clean_answer` and banned list
-  (it already includes "Claude" and "Anthropic"). Compare, cost and review text appear only on the grown-ups page.
+  "How do we know?". Before appending any new Frizzle bubble, and on New adventure, remove every existing `.how-btn`
+  (only the newest answer has one). Tapping it asks "How do we know?" like a starter (adds a kid bubble). Styled like
+  `.suggestion`, but filled in.
+- **R33. Export format.** `render_export` returns exactly this shape (blank lines as shown):
+  ```
+  # Ask Ms. Frizzle answers, last <days> days (exported <YYYY-MM-DD HH:MM> UTC)
 
-### 7.4 Guardrails update (adds to section 5)
+  For each answer below, reply with its number and ok / check / wrong, plus one short note for check or wrong.
+  Judge facts only; the answers are meant to be short and simple for kids aged 5 to 11.
 
-| # | Guardrail | v1.1 |
-|---|---|---|
-| 1 | One job per call | new roles `review` (facts verdict) and `grade` (rubric points), each with its own prompt in `content/prompts/`. |
-| 2 | Structured output | `review` → `REVIEW_SCHEMA`, `grade` → `GRADE_SCHEMA`; Claude via `output_config.format`, local via `response_format`. Bad → retry once → skipped / ungraded. |
-| 3 | Reasoning effort | Claude: `effort = "low"` for every role (D19); local: thinking off (D2). |
-| 5 | Checks after the model | a different, stronger model reviews answers after the fact (D24), never the same call grading itself. |
-| 7 | Hard caps | `monthly_cap_usd` per provider (D20); review ≤ `--limit` turns per run; ≤ 2 calls per reviewed turn. |
-| 8 | Log every call | R19 for both clients; token usage and cost per day in `usage`. |
+  ## 1. <question>
+  <created_at> · <model> · turn <id>
 
-### 7.5 Stories
+  <answer>
 
-- [ ] **#10 Config v1.1 and Store additions.** Apply the 7.2 config text to `config/frizzle.toml` and re-copy `config/`
-  and `content/` to `tests/fixtures/`. Extend `config.py` (R32, new fields with defaults) and `store.py` (usage and
-  reviews tables and methods; `conversations(review_only=...)` and the `review` key; delete/prune remove reviews).
-  Add `anthropic>=1.15,<2` to `requirements.txt`, the env line to `docker-compose.yml`, `.env` to `.gitignore`. Tests:
-  every R32 error case; defaults when the new keys are missing; the real config loads with 2 providers; `add_usage`
-  upsert (two calls on one day → calls 2, sums added); `month_cost` boundaries (`2026-10-31` counts for October,
-  `2026-11-01` does not; other providers excluded); `turns_to_review` (skips reviewed, canned, chat and older than
-  `since`; oldest first; limit); the review_only filter; delete_all and prune remove reviews.
-  **Depends:** none. **Files:** config/frizzle.toml, tests/fixtures/, frizzle/config.py, frizzle/store.py, requirements.txt, docker-compose.yml, .gitignore, tests/test_config.py, tests/test_store.py
-  **Done when:** `pip install -r requirements.txt` succeeds; `python -m pytest` passes; `python -c "from frizzle.config import load_config; c=load_config('config/frizzle.toml'); print(c.review_provider, len(c.providers))"` prints `claude 2`.
-- [ ] **#11 Claude client, usage hook and make_client.** `frizzle/anthropic_llm.py` (R33), `make_client`, `cost_usd`,
-  `on_usage` in `LLMClient` (R34), `UsageHook`. Tests never touch the network: monkeypatch
-  `frizzle.anthropic_llm.anthropic.Anthropic` with a fake whose `beta.messages.create` records its kwargs and returns
-  `SimpleNamespace` responses (`content=[SimpleNamespace(type="thinking", thinking=""), SimpleNamespace(type="text",
-  text="Hi")]`, `stop_reason`, `usage`). Check: the system/messages split; the `max_tokens` floor of 2000; no
-  `temperature` or `thinking` kwarg; `output_config` with and without a schema; betas and fallbacks; text-only join;
-  refusal and empty → `LLMBadReply`; SDK errors → `LLMUnavailable` (build `APIConnectionError` / `APIStatusError`
-  instances the way their constructors require; check with `inspect.signature`); missing key → `LLMUnavailable` and
-  no client created; `on_usage` called once with the right numbers; the R35 example equals 0.0033 (`pytest.approx`);
-  log line keys; the OpenAI client's `on_usage` from the stub server with and without a `usage` object; `make_client`
-  picks the right class.
-  **Depends:** #10. **Files:** frizzle/anthropic_llm.py, frizzle/llm.py, tests/test_anthropic_llm.py, tests/test_llm.py
-  **Done when:** `python -m pytest` passes with no network access to api.anthropic.com.
-- [ ] **#12 Routing, fallback and cost in the app.** `pipeline.ask` gains `answer_llm` / `fallback_llm` (R37);
-  `load_prompts` reads all four prompts; `app.py` builds clients with `make_client` and an `on_usage` hook (R35),
-  routes per R36 and extends `/api/parent/status` (R38). `create_app`'s `llm_factory` is now called as
-  `llm_factory(provider, on_usage)`; update existing tests and `scripts/smoke.py` to pass a lambda taking both. Tests (FakeLLM): sort falls
-  back to the answer client when the sort client is unavailable; answer fallback runs both attempts on the fallback;
-  both down → 503; canned kinds report the sorter's model name; capped vs. not capped (5.00 / 4.99) routing; a free
-  provider is never capped; status fields; usage rows written by the hook.
-  **Depends:** #11. **Files:** frizzle/pipeline.py, frizzle/app.py, scripts/smoke.py, tests/test_pipeline.py, tests/test_app.py, tests/test_art.py
-  **Done when:** `python -m pytest` passes and `python scripts/smoke.py` prints `SMOKE OK`.
-- [ ] **#13 "How do we know?" button.** Kid page R40, styled like `.suggestion` but filled in. Extend the kid-page grep
-  test with `.how-btn`.
-  **Depends:** #10. **Files:** frizzle/static/app.js, frizzle/static/style.css, tests/test_kidpage.py
+  ## 2. ...
+  ```
+  With no turns, the body after the two instruction lines is the single line `No answers in this period.`
+  The CLI prints `Wrote <n> answers to <path>` and exits 0.
+
+### 7.4 Stories
+
+- [ ] **#10 "How do we know?" button.** Kid page R32. Extend the kid-page grep test with `.how-btn`.
+  **Depends:** none. **Files:** frizzle/static/app.js, frizzle/static/style.css, tests/test_kidpage.py
   **Done when:** `node --check frizzle/static/app.js`, `python -m pytest` and `python scripts/smoke.py` pass.
-- [ ] **#14 Compare and cost on the grown-ups page.** `POST /api/parent/compare` (R39) and the grown-ups UI for R38
-  (`#cost`) and R39. Tests: 400 cases (missing question, too long, 1 or 3 providers, unknown id); two results in
-  order; a capped provider → error text and no model call; unavailable → `"unavailable"`; no `turns` rows written;
-  grep test for the new IDs.
-  **Depends:** #12, #13. **Files:** frizzle/app.py, frizzle/static/parent.html, frizzle/static/parent.js, frizzle/static/style.css, tests/test_compare.py, tests/test_parentpage.py
-  **Done when:** `node --check frizzle/static/parent.js`, `python -m pytest` and `python scripts/smoke.py` pass.
-- [ ] **#15 Fact review.** `frizzle/review.py` (R41), the `review` CLI, `GET /api/parent/conversations?review=1`, and
-  the grown-ups badges and filter (R42). Tests with FakeLLM: ok/check/wrong stored; bad reply twice → skipped;
-  unavailable stops the run; `capped()` stops before the first call; reviewed turns aren't sent again; the
-  conversations route with `review=1` and with both filters; grep test for `#needs-look` and `.review-badge`. README:
-  how to run it in Docker and how to schedule it weekly (Windows Task Scheduler and cron examples).
-  **Depends:** #14. **Files:** frizzle/review.py, frizzle/__main__.py, frizzle/app.py, frizzle/static/parent.js, frizzle/static/style.css, tests/test_review.py, tests/test_parentpage.py, README.md
-  **Done when:** `python -m pytest` passes; `python -m frizzle review --days 1` prints the `Reviewed` line (with no API key it also prints `Stopped: unavailable: ANTHROPIC_API_KEY is not set`) and exits 0.
-- [ ] **#16 Eval: answer provider and rubric grading.** `run_eval(..., answer_llm=None, grader=None)` and R43; the eval
-  CLI's `--provider` now picks the answer provider while sorting uses `classify_provider`; `--grade`; usage recorded.
-  Tests with FakeLLM: grading pass/fail/why printed; wrong number of points → retry → ungraded; grader unavailable →
-  ungraded; canned cases not graded; `Score:` unchanged by grading; `answer_llm` used for answers and `llm` for
-  sorting. README: the eval section covers `--provider claude` and `--grade`.
-  **Depends:** #15. **Files:** frizzle/evalrun.py, frizzle/__main__.py, tests/test_eval.py, README.md
-  **Done when:** `python -m pytest` passes; `python -m frizzle eval --only 1` still prints a case line and `Score:` against the live llm-box.
+- [ ] **#11 Answer export.** `Store.turns_since`, `frizzle/export.py` (R33), the `export` CLI, a README section ("Fact
+  check: export, then paste or attach the file in a Claude Code session"). Tests: `turns_since` filters (canned, chat,
+  error and older turns excluded; oldest first; limit); `render_export` with two turns matches R33 exactly; the empty
+  case; the CLI writes the file under `tmp_path` via `--out`.
+  **Depends:** none. **Files:** frizzle/store.py, frizzle/export.py, frizzle/__main__.py, tests/test_store.py, tests/test_export.py, README.md
+  **Done when:** `python -m pytest` passes; `python -m frizzle export --days 7 --out tmp/export-check.md` prints the `Wrote` line and the file starts with `# Ask Ms. Frizzle answers`.
+
+---
+
+## 8. v1.2 (next, not started): reference facts from Simple English Wikipedia
+
+Status: **teed up, not scheduled (2026-10-18)**. Build only when the owner asks. Stories #12–#14.
+
+Why: the local 27B gets core facts right but slips on extra details (eval 2026-10-18: 4 of 15 fact answers shaky,
+e.g. a blue whale "roughly the size of a 50-foot pool"). Giving it a short, kid-level encyclopedia summary before it
+answers should cut those slips without a bigger model. This is one lookup, not RAG: no local index, no embeddings.
+
+### 8.1 Decisions (all *(provisional)*)
+
+- D19. **Source:** Simple English Wikipedia (written for children and English learners), over its live public API.
+  Configurable base URL so a local mirror can replace it later (e.g. Kiwix on the NAS; not built).
+- D20. **Off by default.** `[reference] enabled = false`. Turn it on after the eval shows it helps (D25).
+- D21. **Topic from the sort call.** The sort JSON gains `"topic"`: the main thing asked about, 1 to 4 words, or `""`.
+  Only the topic is sent to Wikipedia, never the child's question.
+- D22. **When:** only for kinds `learning` and `unclassified`, only when `topic` is non-empty.
+- D23. **Never slows answers much, never blocks them:** each HTTP request has a 2 s timeout; any failure, empty result
+  or disambiguation page → answer without a reference. Results are cached in SQLite for 30 days (repeat questions
+  cost nothing and work when the internet is down).
+- D24. **The kid never sees Wikipedia text.** It goes to the answer call as reference facts; the answer still passes
+  `clean_answer`. The grown-ups page shows which article was used.
+- D25. **Measured, not assumed.** `eval --reference on|off` overrides the config, so the fact cases can be run both ways.
+
+### 8.2 Contract additions
+
+Config (story #13 adds to `config/frizzle.toml` and re-copies fixtures):
+```toml
+[reference]
+enabled = false
+base_url = "https://simple.wikipedia.org"
+max_chars = 1200
+cache_days = 30
+```
+Classify prompt (story #12 changes `content/prompts/classify.md`): the reply line becomes
+`Reply with JSON only: {"kind": "<kind>", "reason": "<a few words>", "topic": "<the main thing asked about, 1 to 4 words, or empty>"}.`
+plus one sentence after the kinds: `For follow-ups like "why?", the topic is the previous question's topic.`
+`CLASSIFY_SCHEMA` gains `"topic": {"type": "string"}` (required). `classify` returns `(kind, reason, topic, ms)`.
+
+```python
+# frizzle/reference.py
+@dataclass(frozen=True)
+class Reference:
+    title: str; extract: str
+def lookup(topic: str, *, base_url: str, max_chars: int, timeout_s: float = 2.0) -> Reference | None
+    # 1. GET {base_url}/w/rest.php/v1/search/page?q=<topic>&limit=1 -> pages[0].key (none -> None)
+    # 2. GET {base_url}/api/rest_v1/page/summary/<key> -> type, title, extract
+    #    type "disambiguation" or empty extract -> None; extract cut to max_chars at a sentence end (truncate_words-style)
+    # header User-Agent: "AskMsFrizzle/1.2 (family home app)"; any error or timeout -> None
+# Store: table refcache(topic TEXT PRIMARY KEY, fetched_at TEXT, title TEXT, extract TEXT)  (topic lowercased)
+#        get_reference(topic, now, max_age_days) -> Reference | None ; put_reference(topic, ref, now)
+#        turns gains column ref_title TEXT (added with ALTER TABLE when missing); turn dicts include it
+# pipeline: build_answer_messages(..., reference: Reference | None = None)
+#   adds a second system message after the main one when reference is set:
+#   "Reference facts from a children's encyclopedia (article: <title>). Use them to get your facts right. Don't mention
+#    where they came from. If they don't fit the question, ignore them.\n\n<extract>"
+# AskResult gains reference_title: str | None
+```
+
+### 8.3 Stories (not started)
+
+- [ ] **#12 Topic in the sort call and the reference lookup.** Classify prompt + schema + `classify` return value;
+  `frizzle/reference.py` with tests against a stub HTTP server (search hit, no hit, disambiguation, empty extract,
+  timeout, HTTP 500, max_chars cut, User-Agent header); refcache get/put/expiry in Store.
+- [ ] **#13 Use the reference in answers.** Config `[reference]` (+ R1 validation), app/pipeline wiring per D20–D24
+  (cache first, then lookup, then put), `ref_title` stored and shown on the grown-ups page ("📖 <title>"). Tests with
+  FakeLLM and a fake lookup: enabled/disabled, kinds, empty topic, cache hit skips the lookup, failure answers anyway,
+  the system message text.
+- [ ] **#14 Eval A/B and README.** `eval --reference on|off`, the article title printed per case, README section.
+  Done when the 15 fact cases have been run both ways and the two results are logged in WORKLOG.md.
