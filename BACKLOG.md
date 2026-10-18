@@ -571,7 +571,7 @@ a fact check is done by handing an export to Claude in a Claude Code session. Se
 - [x] **#10 "How do we know?" button.** Kid page R32. Extend the kid-page grep test with `.how-btn`.
   **Depends:** none. **Files:** frizzle/static/app.js, frizzle/static/style.css, tests/test_kidpage.py
   **Done when:** `node --check frizzle/static/app.js`, `python -m pytest` and `python scripts/smoke.py` pass.
-- [ ] **#11 Answer export.** `Store.turns_since`, `frizzle/export.py` (R33), the `export` CLI, a README section ("Fact
+- [x] **#11 Answer export.** `Store.turns_since`, `frizzle/export.py` (R33), the `export` CLI, a README section ("Fact
   check: export, then paste or attach the file in a Claude Code session"). Tests: `turns_since` filters (canned, chat,
   error and older turns excluded; oldest first; limit); `render_export` with two turns matches R33 exactly; the empty
   case; the CLI writes the file under `tmp_path` via `--out`.

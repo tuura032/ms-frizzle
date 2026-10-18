@@ -90,6 +90,26 @@ def _run_eval(provider_id: str | None, only: int | None) -> int:
     return 0
 
 
+def _run_export(days: int, limit: int, out: str | None) -> int:
+    from datetime import datetime, timedelta, timezone
+    from pathlib import Path
+
+    from frizzle import paths
+    from frizzle.export import render_export
+    from frizzle.store import Store
+
+    now = datetime.now(timezone.utc)
+    turns = Store(paths.db_path()).turns_since(now - timedelta(days=days), limit)
+    text = render_export(turns, now=now, days=days)
+    if out is None:
+        out = str(paths.ROOT / "data" / "exports" / f"answers-{now.strftime('%Y%m%d')}.md")
+    path = Path(out)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+    print(f"Wrote {len(turns)} answers to {path}")
+    return 0
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="frizzle")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -98,6 +118,10 @@ def main(argv=None) -> int:
     ev = sub.add_parser("eval", help="run the eval set")
     ev.add_argument("--provider", default=None)
     ev.add_argument("--only", type=int, default=None)
+    ex = sub.add_parser("export", help="export recent model answers for fact-checking")
+    ex.add_argument("--days", type=int, default=7)
+    ex.add_argument("--limit", type=int, default=500)
+    ex.add_argument("--out", default=None)
     args = parser.parse_args(argv)
 
     if args.command == "serve":
@@ -112,6 +136,9 @@ def main(argv=None) -> int:
 
     if args.command == "eval":
         return _run_eval(args.provider, args.only)
+
+    if args.command == "export":
+        return _run_export(args.days, args.limit, args.out)
     return 0
 
 

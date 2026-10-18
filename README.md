@@ -72,6 +72,18 @@ model call is logged to `data/llm.jsonl`. The command always exits 0; if the mod
 unreachable, the cases fail cleanly. Rerun the eval after every prompt, config, or model
 change.
 
+## Fact check: export the answers
+
+The local model gets the core facts right but can slip on extra details. Export the
+recent model answers to a Markdown file, then paste or attach the file in a Claude Code
+session and let it grade each answer (the file's header says how to reply: its number
+and ok / check / wrong, plus a short note for check or wrong). The export never calls
+the model; only learning answers are included (canned, chat and error turns are left
+out).
+
+    python -m frizzle export                    # last 7 days, max 500, data/exports/answers-<date>.md
+    python -m frizzle export --days 30 --limit 200 --out my-check.md
+
 ## Roadmap (not in v1)
 
 - **v1.1 Claude API**: provider `type = "anthropic"` (Sonnet or Haiku), a parent-page

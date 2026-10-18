@@ -214,3 +214,48 @@ def test_settings_get_set_default(tmp_path):
     assert store.get_setting("provider") == "llm-box"
     store.set_setting("provider", "claude")
     assert store.get_setting("provider") == "claude"
+
+
+def test_turns_since_excludes_canned_chat_error_and_older(tmp_path):
+    store = make_store(tmp_path)
+    t0 = datetime(2026, 10, 18, 12, 0, 0, tzinfo=UTC)
+    add_turn(store, C1, t0 - timedelta(minutes=1), question="old")
+    add_turn(store, C1, t0, question="a-learning")
+    add_turn(store, C1, t0 + timedelta(seconds=1), question="b-chat", kind="chat")
+    add_turn(
+        store,
+        C1,
+        t0 + timedelta(seconds=2),
+        question="c-canned",
+        kind="family",
+        source="canned",
+        flagged=True,
+    )
+    add_turn(store, C1, t0 + timedelta(seconds=3), question="d-error", kind="", source="error")
+    add_turn(store, C1, t0 + timedelta(seconds=4), question="e-unclassified", kind="unclassified", flagged=True)
+    add_turn(store, C2, t0 + timedelta(seconds=5), question="f-learning")
+    turns = store.turns_since(t0, 10)
+    assert [t["question"] for t in turns] == ["a-learning", "e-unclassified", "f-learning"]
+    assert [t["id"] for t in turns] == [2, 6, 7]
+    assert [t["conversation_id"] for t in turns] == [C1, C1, C2]
+    assert all(t["source"] == "model" for t in turns)
+    assert [t["flagged"] for t in turns] == [False, True, False]
+    assert isinstance(turns[1]["flagged"], bool)
+
+
+def test_turns_since_boundary_inclusive(tmp_path):
+    store = make_store(tmp_path)
+    t0 = datetime(2026, 10, 18, 12, 0, 0, tzinfo=UTC)
+    add_turn(store, C1, t0 - timedelta(seconds=1), question="before")
+    add_turn(store, C1, t0, question="at")
+    assert [t["question"] for t in store.turns_since(t0, 10)] == ["at"]
+    assert store.turns_since(t0 + timedelta(seconds=1), 10) == []
+
+
+def test_turns_since_limit_keeps_oldest_first(tmp_path):
+    store = make_store(tmp_path)
+    t0 = datetime(2026, 10, 18, 12, 0, 0, tzinfo=UTC)
+    for i in range(4):
+        add_turn(store, C1, t0 + timedelta(seconds=i), question=f"q{i}")
+    assert [t["question"] for t in store.turns_since(t0, 2)] == ["q0", "q1"]
+    assert [t["question"] for t in store.turns_since(t0, 10)] == ["q0", "q1", "q2", "q3"]

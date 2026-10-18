@@ -148,6 +148,19 @@ class Store:
                 )
             return result
 
+    def turns_since(self, since: datetime, limit: int) -> list[dict]:
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT " + ", ".join(TURN_COLUMNS) + " FROM turns"
+                " WHERE source = 'model' AND kind IN ('learning', 'unclassified') AND created_at >= ?"
+                " ORDER BY id ASC LIMIT ?",
+                (_fmt(since), limit),
+            ).fetchall()
+        result = [dict(r) for r in rows]
+        for t in result:
+            t["flagged"] = bool(t["flagged"])
+        return result
+
     def delete_all(self) -> int:
         with self._connect() as conn:
             cur = conn.execute("DELETE FROM turns")
