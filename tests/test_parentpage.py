@@ -15,6 +15,9 @@ PARENT_IDS = [
     "status",
     "provider-select",
     "provider-save",
+    "voice-status",
+    "voice-select",
+    "voice-save",
     "flagged-only",
     "conversations",
     "delete-all-btn",
@@ -49,6 +52,7 @@ def test_grownups_css_selectors_present():
         ".kind-badge",
         ".pin-form",
         "#provider-select",
+        "#voice-select",
         "#delete-all-btn",
     ):
         assert selector in CSS, f"missing CSS selector {selector}"

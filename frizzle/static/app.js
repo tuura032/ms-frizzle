@@ -44,20 +44,84 @@
     return node;
   }
 
-  // ---- Speech (R26) ----
-  function pickVoice() {
-    var voices = window.speechSynthesis.getVoices();
-    var preferred = /female|samantha|zira|jenny|aria|karen/i;
-    var en = voices.filter(function (v) {
-      return v.lang && v.lang.toLowerCase().indexOf("en") === 0;
-    });
-    for (var i = 0; i < en.length; i++) {
-      if (preferred.test(en[i].name)) {
-        return en[i];
+  // ---- Speech (R26, R34) ----
+  // R34 step 2: known-good voices, best first. Matched case-insensitively as
+  // substrings of the voice name, `en*` voices only.
+  var VOICE_PREFERENCE = [
+    "Jenny Online (Natural)",
+    "Aria Online (Natural)",
+    "Emma Online (Natural)",
+    "Zira Natural",
+    "Samantha",
+    "Google UK English Female",
+    "Google US English",
+  ];
+
+  var voiceCache = [];
+  var configuredVoice = "auto";
+
+  function refreshVoices() {
+    if (hasSpeech) {
+      voiceCache = window.speechSynthesis.getVoices() || [];
+    }
+  }
+
+  function currentVoices() {
+    if (!voiceCache.length) {
+      refreshVoices();
+    }
+    return voiceCache;
+  }
+
+  function findByName(name) {
+    var target = String(name).toLowerCase();
+    var voices = currentVoices();
+    for (var i = 0; i < voices.length; i++) {
+      if (voices[i].name && voices[i].name.toLowerCase() === target) {
+        return voices[i];
       }
     }
-    if (en.length) {
-      return en[0];
+    return null;
+  }
+
+  function findContaining(substring) {
+    var target = String(substring).toLowerCase();
+    var voices = currentVoices();
+    for (var i = 0; i < voices.length; i++) {
+      var v = voices[i];
+      if (
+        v.name &&
+        v.lang &&
+        v.lang.toLowerCase().indexOf("en") === 0 &&
+        v.name.toLowerCase().indexOf(target) !== -1
+      ) {
+        return v;
+      }
+    }
+    return null;
+  }
+
+  function pickVoice() {
+    // 1. The voice the parent picked, if this device has it.
+    if (configuredVoice !== "auto") {
+      var chosen = findByName(configuredVoice);
+      if (chosen) {
+        return chosen;
+      }
+    }
+    // 2. The first known-good voice present on this device.
+    for (var i = 0; i < VOICE_PREFERENCE.length; i++) {
+      var pref = findContaining(VOICE_PREFERENCE[i]);
+      if (pref) {
+        return pref;
+      }
+    }
+    // 3. Any English voice, else the browser default (null).
+    var voices = currentVoices();
+    for (var j = 0; j < voices.length; j++) {
+      if (voices[j].lang && voices[j].lang.toLowerCase().indexOf("en") === 0) {
+        return voices[j];
+      }
     }
     return null;
   }
@@ -319,6 +383,26 @@
       label.hidden = true;
     }
   }
+
+  if (hasSpeech) {
+    // Chrome's voice list is empty until the voiceschanged event fires.
+    refreshVoices();
+    window.speechSynthesis.addEventListener("voiceschanged", refreshVoices);
+  }
+
+  // R34 step 1: the voice the parent picked (defaults to "auto").
+  fetch("/api/voice")
+    .then(function (r) {
+      return r.json();
+    })
+    .then(function (data) {
+      if (data && typeof data.voice === "string" && data.voice !== "") {
+        configuredVoice = data.voice;
+      }
+    })
+    .catch(function () {
+      // keep "auto"
+    });
 
   loadAutoread();
   loadStarters();

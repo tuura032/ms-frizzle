@@ -114,6 +114,9 @@ def main() -> None:
         check(len(body.get("starters", [])) == 6, f"starters not 6: {body!r}")
         check(len(set(body["starters"])) == 6, f"starters have repeats: {body!r}")
 
+        status, body = get(base, "/api/voice")
+        check(status == 200 and body == {"voice": "auto"}, f"GET /api/voice -> {status} {body!r}")
+
         status, body = post(
             base, "/api/ask", {"conversation_id": uuid.uuid4().hex, "question": "Why do volcanoes erupt?"}
         )

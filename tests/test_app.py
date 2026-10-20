@@ -298,3 +298,48 @@ def test_parent_conversations_and_delete(tmp_path):
     assert resp.get_json() == {"deleted": 1}
     body = client.get("/api/parent/conversations", headers=pin_headers()).get_json()
     assert body["conversations"] == []
+
+
+def test_kid_voice_defaults_to_auto(tmp_path):
+    client, _, _ = build(tmp_path, [])
+    resp = client.get("/api/voice")
+    assert resp.status_code == 200
+    assert resp.get_json() == {"voice": "auto"}
+
+
+def test_parent_voice_requires_pin(tmp_path):
+    client, _, _ = build(tmp_path, [])
+    resp = client.get("/api/parent/voice")
+    assert resp.status_code == 401
+    assert resp.get_json() == {"error": "unauthorized"}
+    resp = client.put("/api/parent/voice", json={"voice": "Samantha"})
+    assert resp.status_code == 401
+    resp = client.get("/api/parent/voice", headers={"X-Parent-Pin": "9999"})
+    assert resp.status_code == 401
+
+
+def test_parent_voice_roundtrip_persists(tmp_path):
+    client, store, _ = build(tmp_path, [])
+    resp = client.get("/api/parent/voice", headers=pin_headers())
+    assert resp.status_code == 200
+    assert resp.get_json() == {"voice": "auto"}
+    resp = client.put("/api/parent/voice", json={"voice": "Samantha"}, headers=pin_headers())
+    assert resp.status_code == 200
+    assert resp.get_json() == {"voice": "Samantha"}
+    assert store.get_setting("voice") == "Samantha"
+    # The kid endpoint reflects the stored value.
+    assert client.get("/api/voice").get_json() == {"voice": "Samantha"}
+    # "auto" is a valid value and resets the default.
+    resp = client.put("/api/parent/voice", json={"voice": "auto"}, headers=pin_headers())
+    assert resp.status_code == 200
+    assert client.get("/api/voice").get_json() == {"voice": "auto"}
+
+
+def test_parent_voice_bad_input_400(tmp_path):
+    client, store, _ = build(tmp_path, [])
+    for body in ({}, {"voice": ""}, {"voice": "   "}, {"voice": 7}, {"voice": None}, {"voice": "x" * 201}):
+        resp = client.put("/api/parent/voice", json=body, headers=pin_headers())
+        assert resp.status_code == 400, body
+        assert resp.get_json()["error"] == "bad_request"
+        assert resp.get_json()["message"] == "Voice must be a short non-empty string."
+    assert store.get_setting("voice") is None

@@ -1,6 +1,6 @@
 # Ask Ms. Frizzle — BACKLOG
 
-Status: **v1 built; v1.1 in section 7, v1.2 teed up in section 8 (2026-10-18)**, built from [BRIEF.md](BRIEF.md). Where this file and BRIEF.md disagree, this file wins
+Status: **v1 built; v1.1 in section 7, v1.2 teed up in section 8, read-aloud voice in section 9 (2026-10-20)**, built from [BRIEF.md](BRIEF.md). Where this file and BRIEF.md disagree, this file wins
 for what to build; report the conflict in WORKLOG.md.
 
 ## 1. Vision and guardrails
@@ -260,10 +260,13 @@ their own. The active provider is the `provider` setting in the Store if it name
 | `GET /parent` | | `static/parent.html` |
 | `GET /api/health` | | `{"ok": true}` |
 | `GET /api/starters?n=6` | `n` default 6, clamped to 1..len(starters) | `{"starters": [str, ...]}` (no repeats) |
+| `GET /api/voice` | | `{"voice": "auto" or saved voice name}` (R34) |
 | `POST /api/ask` | `{"conversation_id": str, "question": str}` | 200 `{"turn_id", "answer", "kind", "source", "suggestion", "episode": {"id", "display"} or null}` · 400 `{"error": "bad_request", "message"}` · 503 `{"error": "model_unavailable", "message"}` |
 | `GET /api/parent/status` | header `X-Parent-Pin` | `{"provider": {"id", "label"}, "model": str or null, "reachable": bool}` |
 | `GET /api/parent/providers` | pin | `{"providers": [{"id", "label"}], "active": id}` |
 | `PUT /api/parent/providers` | pin, `{"active": id}` | 200 `{"active": id}` · 400 bad_request (unknown id) |
+| `GET /api/parent/voice` | pin | `{"voice": "auto" or saved voice name}` |
+| `PUT /api/parent/voice` | pin, `{"voice": "auto" or voice name}` | 200 `{"voice": ...}` · 400 bad_request (not a short non-empty string) |
 | `GET /api/parent/conversations?flagged=1&limit=50` | pin | `{"conversations": [...]}` |
 | `DELETE /api/parent/conversations` | pin | `{"deleted": n}` |
 
@@ -283,6 +286,7 @@ sent to the model.
 
 ### UI element IDs (grownups page, `static/parent.html` + `parent.js`; shares `style.css`)
 `#pin-form` · `#pin-input` · `#pin-error` · `#parent-main` · `#status` · `#provider-select` · `#provider-save` ·
+`#voice-select` · `#voice-save` · `#voice-status` ·
 `#flagged-only` (checkbox) · `#conversations` · `.conv` · `.conv.flagged` · `.turn` · `.turn.flagged` · `.kind-badge` ·
 `#delete-all-btn`.
 
@@ -412,8 +416,7 @@ sent to the model.
 - **R25. New adventure.** `#new-btn` is visible once the conversation has at least one turn. It clears `#chat`, makes a
   new `conversation_id` (D14), cancels speech, and shows fresh starters.
 - **R26. Read aloud.** `.speak-btn` (🔊, `aria-label="Read aloud"`) speaks that bubble's text with
-  `speechSynthesis`; pressing it while speaking stops. Voice: the first `en*` voice whose name matches
-  `/female|samantha|zira|jenny|aria|karen/i`, else the first `en*` voice, else the default; rate 0.95, pitch 1.1.
+  `speechSynthesis`; pressing it while speaking stops. Voice: chosen by R34; rate 0.95, pitch 1.1.
   `#autoread` ("Read answers aloud") speaks each new answer automatically; its state is kept in `localStorage`
   (wrapped in try/catch; defaults off). If `speechSynthesis` is missing, `.speak-btn` and `#autoread` are hidden.
 - **R27. Grown-ups link.** `#grownups-link` is a small, low-contrast "Grown-ups" link in the footer to `/parent`.
@@ -649,3 +652,63 @@ def lookup(topic: str, *, base_url: str, max_chars: int, timeout_s: float = 2.0)
   the system message text.
 - [ ] **#14 Eval A/B and README.** `eval --reference on|off`, the article title printed per case, README section.
   Done when the 15 fact cases have been run both ways and the two results are logged in WORKLOG.md.
+
+---
+
+## 9. Read-aloud voice (v1.1.1)
+
+Status: **spec 2026-10-20 (owner approved)**. Story #15 is the quick win (better browser voice + parent choice);
+#16 tees up server-side TTS. Sections 1–6 still apply.
+
+### 9.1 Decisions (all *(provisional)*)
+
+- D26. **The voice preference is a runtime setting, not config.** The `settings` table gains a `voice` key
+  (`"auto"` by default), picked on the grown-ups page like the provider. The kid page reads it from
+  `GET /api/voice`; a voice that does not exist on the device falls back down R34. *(provisional)*
+- D27. **Voice names are per-OS/browser, so the preference list lives in `app.js`, not in owner content.**
+  It is an ordered, case-insensitive substring list of known-good voices, best first. *(provisional)*
+
+### 9.2 Contract additions
+
+- Routes: `GET /api/voice` (kid, open) → `{"voice": "auto" or saved name}`; `GET /api/parent/voice` (pin) → same;
+  `PUT /api/parent/voice` (pin) `{"voice": "auto" or name}` → 200 `{"voice": ...}` or 400 bad_request when the
+  value is not a non-empty string of at most 200 chars (message "Voice must be a short non-empty string.").
+  R26's voice sentence is replaced by R34.
+- Grownups page: a "Read-aloud" panel (between Model provider and Transcript) with `#voice-status` (hidden
+  unless the last save failed), a `.voice-row` containing `#voice-select` and `#voice-save`.
+
+### 9.3 Rules
+
+- **R34. Voice selection (kid page).** On load the page fetches `GET /api/voice` (missing or bad value →
+  `"auto"`) and keeps the `speechSynthesis` voice list current (`getVoices()` on load plus a `voiceschanged`
+  listener, because Chrome's list starts empty). `pickVoice()` returns, in order: (1) when the setting is not
+  `"auto"`, the voice whose `name` equals it case-insensitively, if present on this device; (2) the first `en*`
+  voice whose `name` contains, case-insensitively, the first matching entry of: `"Jenny Online (Natural)"`,
+  `"Aria Online (Natural)"`, `"Emma Online (Natural)"`, `"Zira Natural"`, `"Samantha"`,
+  `"Google UK English Female"`, `"Google US English"`; (3) the first `en*` voice; (4) nothing (the browser
+  default).
+- **R35. Read-aloud panel (grown-ups page).** On unlock, `GET /api/parent/voice` fills `#voice-select`: the
+  first option `auto` ("Auto — best available voice"), then each `en*` voice of the parent's browser (label
+  `<name> (<lang>)`, duplicates by name removed); a saved value not in the list is added; the saved value is
+  selected. `#voice-save` PUTs `{"voice": <selected>}`; on success the stored value is reselected; on 400
+  `#voice-status` shows the server message.
+
+### 9.4 Stories
+
+- [x] **#15 Better read-aloud voice (quick win).** D26–D27, R34–R35, the three voice routes, the kid-page
+  selection in `app.js`, the read-aloud panel in `parent.html`/`parent.js`, `.voice-row`/`#voice-select`/
+  `#voice-save` in `style.css`; tests: voice endpoints in `test_app.py` (kid GET default + reflects stored
+  value, parent GET/PUT 401/200/persist/400 cases), `test_parentpage.py` gains the new IDs and CSS selector,
+  `smoke.py` gains a `GET /api/voice` check.
+  **Depends:** none. **Files:** frizzle/app.py, frizzle/static/app.js, frizzle/static/parent.html,
+  frizzle/static/parent.js, frizzle/static/style.css, tests/test_app.py, tests/test_parentpage.py, scripts/smoke.py
+  **Done when:** `node --check frizzle/static/app.js` and `node --check frizzle/static/parent.js` pass;
+  `python -m pytest` and `python scripts/smoke.py` pass; how the voice *sounds* is `UNVERIFIED:` in WORKLOG.
+- [ ] **#16 (future, not scheduled) Server-side TTS: one warm voice on every device.** Decide the engine, then
+  spec and build. Options: **B. Local Piper** — a small TTS service in its own venv/container (voices such as
+  `en_GB-alba-medium` or `en_US-lessac-medium`); Frizzle calls it with `urllib.request`, caches the WAV per
+  turn under `data/audio/`, and serves `GET /api/speech?turn_id=...` (`audio/wav`); the kid page plays
+  `<audio>` and falls back to the browser voice (R34) when the service is unreachable. Open questions: which
+  box runs it, which voice, cache size cap and pruning, a docker-compose service, latency budget.
+  **C. Home Assistant voice stack** (Wyoming/piper add-on) — only if the family goes HA.
+  **D. Cloud TTS** — rejected for now (breaks the local-only guardrail). **Depends:** owner decision.

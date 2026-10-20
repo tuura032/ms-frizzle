@@ -96,6 +96,10 @@ def create_app(cfg=None, store=None, llm_factory=None, episodes=None, prompts=No
         n = max(1, min(n, len(cfg.starters)))
         return jsonify(starters=rng.sample(cfg.starters, n))
 
+    @app.get("/api/voice")
+    def kid_voice():
+        return jsonify(voice=store.get_setting("voice", "auto"))
+
     @app.post("/api/ask")
     def ask_route():
         body = request.get_json(silent=True)
@@ -205,6 +209,23 @@ def create_app(cfg=None, store=None, llm_factory=None, episodes=None, prompts=No
             return bad_request("Unknown provider id.")
         store.set_setting("provider", pid)
         return jsonify(active=pid)
+
+    @app.get("/api/parent/voice")
+    def parent_voice():
+        if not authorized():
+            return jsonify(error="unauthorized"), 401
+        return jsonify(voice=store.get_setting("voice", "auto"))
+
+    @app.put("/api/parent/voice")
+    def parent_set_voice():
+        if not authorized():
+            return jsonify(error="unauthorized"), 401
+        body = request.get_json(silent=True)
+        v = body.get("voice") if isinstance(body, dict) else None
+        if not isinstance(v, str) or not v.strip() or len(v) > 200:
+            return bad_request("Voice must be a short non-empty string.")
+        store.set_setting("voice", v)
+        return jsonify(voice=v)
 
     @app.get("/api/parent/conversations")
     def parent_conversations():
