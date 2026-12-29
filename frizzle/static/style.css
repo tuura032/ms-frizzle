@@ -683,3 +683,39 @@ input:focus {
   text-align: center;
   color: var(--muted);
 }
+
+/* ---- Voice input (R36) ---- */
+.mic-btn {
+  flex: 0 0 auto;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  border: 2px solid var(--frizzle-purple);
+  background: var(--frizzle-purple-soft);
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.mic-btn.recording {
+  border-color: var(--error-ink);
+  background: var(--error-bg);
+  animation: mic-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes mic-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.08);
+  }
+}
+
+.mic-status {
+  margin: 6px 16px 0;
+  font-size: 14px;
+  text-align: center;
+  color: var(--muted);
+}

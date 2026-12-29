@@ -17,6 +17,7 @@ KID_IDS = [
     "new-btn",
     "autoread",
     "grownups-link",
+    "mic-btn",
 ]
 
 # Contract section 3: kid-page classes (.msg.kid / .msg.frizzle / .msg.error / ...).

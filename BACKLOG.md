@@ -712,3 +712,60 @@ Status: **spec 2026-10-20 (owner approved)**. Story #15 is the quick win (better
   box runs it, which voice, cache size cap and pruning, a docker-compose service, latency budget.
   **C. Home Assistant voice stack** (Wyoming/piper add-on) — only if the family goes HA.
   **D. Cloud TTS** — rejected for now (breaks the local-only guardrail). **Depends:** owner decision.
+---
+
+## 10. Voice input (v1.2, first slice)
+
+Status: **spec + backend built 2026-12-29 at the owner's request** (kids can't type yet). This
+adds an *input* path that feeds the existing pipeline; sections 1-6 still apply.
+
+### 10.1 Decisions (all *(provisional)*)
+
+- D28. **Whisper is a separate container, not a Frizzle dependency.** The repo rule keeps
+  `frizzle/` on flask/gunicorn/pytest, so transcription is its own service (`Dockerfile.voice`,
+  compose service `whisper`) speaking OpenAI-compatible `/v1/audio/transcriptions`. Frizzle only
+  forwards bytes with `urllib.request`; moving to a GPU box later is a `base_url` change.
+- D29. **Browser `SpeechRecognition` is deliberately not used.** It needs the same secure context
+  as the microphone, is unreliable on iPadOS, and would send the kids' voices to a cloud vendor.
+  Local Whisper keeps the audio on the LAN like everything else.
+- D30. **Configuration is environment, not `config/frizzle.toml`**: `FRIZZLE_TRANSCRIBE_URL`
+  (empty = feature off, mic button stays hidden) and `FRIZZLE_TRANSCRIBE_MODEL`. Owner content
+  stays untouched.
+- D31. **Transcription never writes a turn.** Only `/api/ask` stores one, so a mis-heard question
+  leaves no trace until the kid actually asks it.
+
+### 10.2 Contract additions
+
+- Routes: `GET /api/listening` (open) -> `{"listening": bool}`;
+  `POST /api/transcribe` (multipart field `audio`) -> 200 `{"question": str}` - 400 bad_request
+  ("I didn't hear anything…", or the too-long message) - 503 `{"error": "listening_unavailable",
+  "message": <canned unavailable>}`.
+- Kid page: `#mic-btn` inside `#ask-form` (hidden unless listening is available and the context is
+  secure), a `.mic-status` line under the form, `.mic-btn.recording` state.
+- Compose: service `whisper` (build `Dockerfile.voice`), volume `whisper-models`, plus the two env
+  vars on `frizzle`.
+
+### 10.3 Rules
+
+- **R36. Voice input (kid page).** The mic button appears only when `window.isSecureContext` is
+  true, `navigator.mediaDevices` and `MediaRecorder` exist, *and* `GET /api/listening` returns
+  `true`; otherwise typing is the only path and nothing breaks. Tap starts recording (button turns
+  to a stop glyph, status "I'm listening…"); tap again or a 15 s cap stops it. The clip goes to
+  `/api/transcribe` and the returned text fills `#question` and focuses it — **the kid still taps
+  Ask!**, because recognition of child speech is imperfect. Every failure shows a kind message and
+  leaves the typed path working. No model or provider names in any string.
+
+### 10.4 Stories
+
+- [x] **#17 Transcription endpoint and mic button.** `frizzle/voice.py` (`Transcriber`, hand-built
+  multipart, `VoiceUnavailable`/`VoiceBadReply`, jsonl log line with role `transcribe`);
+  `frizzle/paths.py` (`transcribe_url`, `transcribe_model`); the two routes in `frizzle/app.py`
+  (8 MB cap, length cap via `cfg.max_question_chars`); `#mic-btn` + recording logic in
+  `index.html`/`app.js`; `.mic-btn`/`.mic-status` CSS; `Dockerfile.voice` and the compose
+  `whisper` service. Tests: `tests/test_voice.py` — client (multipart body, fields, log line,
+  unwritable log, empty reply, HTTP error, unreachable, ping) and routes (off/on, missing file,
+  empty audio, too big, service down, over-long text, no turn written).
+  **Done when:** `python -m pytest`, `python scripts/smoke.py` and `node --check` pass.
+  UNVERIFIED: real audio through real Whisper (no docker build run here), the iPad microphone
+  permission flow, and latency on 4 CPU cores. Note: `tests/test_export.py::test_export_cli_writes_file`
+  fails on clean `main` too (date-dependent, pre-existing) — not touched by this story.

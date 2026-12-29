@@ -5,6 +5,10 @@
   var NETWORK_MSG = "The Magic School Bus is in the shop for a tune-up. Try again in a minute!";
   var AUTOREAD_KEY = "frizzle.autoread";
   var HOW_QUESTION = "How do we know?";
+  var LISTENING_MSG = "I'm listening… tap the button again when you're done.";
+  var MIC_BLOCKED = "Hmm, I can't use the microphone here. Can you type it instead?";
+  var MIC_FAILED = "I didn't catch that. Can you try again?";
+  var MAX_LISTEN_MS = 15000;
 
   var chat = document.getElementById("chat");
   var startersEl = document.getElementById("starters");
@@ -15,6 +19,7 @@
   var thinking = document.getElementById("thinking");
   var newBtn = document.getElementById("new-btn");
   var autoread = document.getElementById("autoread");
+  var micBtn = document.getElementById("mic-btn");
 
   var hasSpeech = typeof window !== "undefined" && "speechSynthesis" in window;
 
@@ -366,6 +371,134 @@
     } catch (e) {
       // ignore
     }
+  }
+
+  // ---- Voice input (R36) ----
+  // Needs a secure context (https or localhost) for the microphone at all.
+  var canRecord =
+    typeof window !== "undefined" &&
+    window.isSecureContext !== false &&
+    typeof navigator !== "undefined" &&
+    !!navigator.mediaDevices &&
+    typeof MediaRecorder !== "undefined";
+
+  var micStatus = null;
+  var recorder = null;
+  var chunks = [];
+  var listening = false;
+
+  function showMicStatus(text) {
+    if (!micStatus) {
+      micStatus = el("div", "mic-status");
+      askForm.parentNode.insertBefore(micStatus, askForm.nextSibling);
+    }
+    micStatus.textContent = text;
+  }
+
+  function clearMicStatus() {
+    if (micStatus) {
+      micStatus.textContent = "";
+    }
+  }
+
+  function setListening(on) {
+    listening = on;
+    micBtn.classList.toggle("recording", on);
+    micBtn.textContent = on ? "🛑" : "🎤";
+    micBtn.setAttribute("aria-label", on ? "Stop listening" : "Ask by voice");
+  }
+
+  function stopRecording() {
+    if (recorder && recorder.state !== "inactive") {
+      recorder.stop();
+    }
+  }
+
+  function startRecording() {
+    clearMicStatus();
+    navigator.mediaDevices
+      .getUserMedia({ audio: true })
+      .then(function (stream) {
+        chunks = [];
+        recorder = new MediaRecorder(stream);
+        recorder.ondataavailable = function (e) {
+          if (e.data && e.data.size > 0) {
+            chunks.push(e.data);
+          }
+        };
+        recorder.onstop = function () {
+          stream.getTracks().forEach(function (t) {
+            t.stop();
+          });
+          setListening(false);
+          sendClip(new Blob(chunks, { type: recorder.mimeType || "audio/webm" }));
+        };
+        recorder.onerror = function () {
+          stream.getTracks().forEach(function (t) {
+            t.stop();
+          });
+          setListening(false);
+          showMicStatus(MIC_FAILED);
+        };
+        recorder.start();
+        setListening(true);
+        showMicStatus(LISTENING_MSG);
+        // A kid's question is short; cap it so nobody talks forever.
+        setTimeout(stopRecording, MAX_LISTEN_MS);
+      })
+      .catch(function () {
+        setListening(false);
+        showMicStatus(MIC_BLOCKED);
+      });
+  }
+
+  function sendClip(blob) {
+    clearMicStatus();
+    var form = new FormData();
+    form.append("audio", blob, "clip.webm");
+    micBtn.disabled = true;
+    fetch("/api/transcribe", { method: "POST", body: form })
+      .then(function (resp) {
+        return resp.json().then(function (data) {
+          return { ok: resp.ok, data: data };
+        });
+      })
+      .then(function (result) {
+        if (result.ok && result.data.question) {
+          questionEl.value = String(result.data.question);
+          questionEl.focus();
+        } else {
+          showMicStatus(result.data.message || MIC_FAILED);
+        }
+      })
+      .catch(function () {
+        showMicStatus(MIC_FAILED);
+      })
+      .then(function () {
+        micBtn.disabled = false;
+      });
+  }
+
+  if (canRecord) {
+    fetch("/api/listening")
+      .then(function (r) {
+        return r.json();
+      })
+      .then(function (data) {
+        if (data && data.listening) {
+          micBtn.hidden = false;
+        }
+      })
+      .catch(function () {
+        // stay hidden; typing still works
+      });
+    micBtn.addEventListener("click", function () {
+      if (listening) {
+        stopRecording();
+      } else {
+        startRecording();
+      }
+    });
   }
 
   // ---- Wiring ----

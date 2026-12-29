@@ -12,18 +12,22 @@ from frizzle.llm import LLMClient, LLMUnavailable
 from frizzle.pipeline import ask, load_prompts
 from frizzle.store import Store
 from frizzle.textutil import normalize_question
+from frizzle.voice import Transcriber, VoiceBadReply, VoiceUnavailable
 
 CONV_ID = re.compile(r"^[0-9a-f]{32}$")
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 ART_NAMES = ("hero", "avatar")
 ART_EXTS = (".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg")
+MAX_AUDIO_BYTES = 8 * 1024 * 1024  # a kid's question is a few seconds long
 
 EMPTY_QUESTION_MSG = "Please type a question first!"
 LONG_QUESTION_MSG = "That question is too long. Can you ask it in fewer words?"
 GENERIC_BAD_MSG = "Something went wrong. Try again!"
+NO_AUDIO_MSG = "I didn't hear anything. Can you try again?"
+VOICE_OFF_MSG = "Listening isn't set up yet. Can you type it instead?"
 
 
-def create_app(cfg=None, store=None, llm_factory=None, episodes=None, prompts=None, rng=None) -> Flask:
+def create_app(cfg=None, store=None, llm_factory=None, episodes=None, prompts=None, rng=None, transcriber=None) -> Flask:
     if cfg is None:
         cfg = load_config(paths.config_path())
     if store is None:
@@ -36,6 +40,10 @@ def create_app(cfg=None, store=None, llm_factory=None, episodes=None, prompts=No
         prompts = load_prompts(paths.content_dir())
     if rng is None:
         rng = random.Random()
+    if transcriber is None and paths.transcribe_url():
+        transcriber = Transcriber(
+            paths.transcribe_url(), paths.transcribe_model(), log_path=paths.log_path()
+        )
 
     store.prune(datetime.now(timezone.utc), cfg.transcript_days)
 
@@ -99,6 +107,34 @@ def create_app(cfg=None, store=None, llm_factory=None, episodes=None, prompts=No
     @app.get("/api/voice")
     def kid_voice():
         return jsonify(voice=store.get_setting("voice", "auto"))
+
+    # Whether the mic button should appear at all (owner sets it in compose).
+    @app.get("/api/listening")
+    def listening():
+        return jsonify(listening=transcriber is not None)
+
+    @app.post("/api/transcribe")
+    def transcribe_route():
+        if transcriber is None:
+            return jsonify(error="listening_unavailable", message=VOICE_OFF_MSG), 503
+        f = request.files.get("audio")
+        if f is None or not f.filename:
+            return bad_request(NO_AUDIO_MSG)
+        data = f.read()
+        if not data or len(data) > MAX_AUDIO_BYTES:
+            return bad_request(NO_AUDIO_MSG if not data else LONG_QUESTION_MSG)
+        try:
+            text = transcriber.transcribe(data, f.filename)
+        except VoiceBadReply:
+            return bad_request(NO_AUDIO_MSG)
+        except VoiceUnavailable:
+            return jsonify(error="listening_unavailable", message=cfg.canned["unavailable"]), 503
+        text = normalize_question(text)
+        if not text:
+            return bad_request(NO_AUDIO_MSG)
+        if len(text) > cfg.max_question_chars:
+            return bad_request(LONG_QUESTION_MSG)
+        return jsonify(question=text)
 
     @app.post("/api/ask")
     def ask_route():
