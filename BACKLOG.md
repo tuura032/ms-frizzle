@@ -775,3 +775,67 @@ adds an *input* path that feeds the existing pipeline; sections 1-6 still apply.
   question), so `Dockerfile.voice` defaults to `base` + int8 (~3-6 s). If recognition is garbled or
   it still feels slow, the order of fixes is: give the VM P-cores, then `small`, then a GPU box
   (change `FRIZZLE_TRANSCRIBE_URL` only — nothing in Frizzle cares which machine answers).
+
+---
+
+## 11. Server voice: one warm voice on every device (v1.2, second slice)
+
+Status: **spec + built 2026-12-29 at the owner's request** (wants a friendly, warm, excited
+female voice that does not depend on what the iPad happens to ship). This is BACKLOG #16 option B/C
+territory, resolved to **C: Kokoro**, because Piper is clear but flat and the ask was expressiveness.
+Sections 1-6 still apply.
+
+### 11.1 Decisions (all *(provisional)*)
+
+- D32. **Kokoro runs as its own container** (`ghcr.io/remsky/kokoro-fastapi-cpu`, port 8880,
+  OpenAI-compatible `/v1/audio/speech`). Same sidecar shape as Whisper (#17): `frizzle/` stays on
+  flask/gunicorn/pytest and only forwards text over `urllib.request`. Swapping engine or machine is
+  an env change.
+- D33. **Only stored answers can be spoken.** `GET /api/speech?turn_id=N` synthesizes the answer
+  already in the database, so there is no "make it say arbitrary text" endpoint — important for a
+  LAN-facing page aimed at kids.
+- D34. **Audio is cached per answer+voice** under `data/audio/<sha>.wav` (name = first 24 hex of
+  sha1(voice + "\\n" + text)), written atomically via a `.part` file, served with a day of
+  `max_age`. Re-asking the same question costs nothing. Startup prunes to the newest 200 clips.
+- D35. **The browser voice is the fallback, not the primary.** The page asks
+  `GET /api/speaking`; if a server voice exists it plays the WAV, and any failure (service down,
+  iOS refusing playback outside a gesture) falls back to R34's `speechSynthesis` path untouched.
+  Default voice `af_heart` (warm American female); `FRIZZLE_SPEECH_VOICE` picks another.
+- D36. **Speed defaults to 1.05, clamped 0.5-2.0** — a hint of urgency reads as excitement without
+  sounding rushed. Config is environment, like #17, so owner content stays untouched.
+
+### 11.2 Contract additions
+
+- Routes: `GET /api/speaking` (open) -> `{"speaking": bool, "voice": str}`;
+  `GET /api/speech?turn_id=<int>` -> 200 `audio/wav` - 400 bad_request (missing/non-integer id) -
+  404 `{"error": "not_found"}` (unknown turn) - 503 `{"error": "speaking_unavailable",
+  "message": <canned unavailable>}`.
+- `Store.answer(turn_id) -> str | None`.
+- Env: `FRIZZLE_SPEECH_URL` (empty = feature off), `FRIZZLE_SPEECH_VOICE`,
+  `FRIZZLE_SPEECH_SPEED`, `FRIZZLE_AUDIO_DIR`. Compose service `kokoro` + volume `kokoro-models`.
+
+### 11.3 Rules
+
+- **R37. Read-aloud preference (kid page).** `speak(text)` stops whatever is playing if something is
+  (same toggle feel as before); otherwise, when a server voice is configured *and* the current
+  answer has a `turn_id`, it fetches `/api/speech?turn_id=` and plays it through a single `Audio`
+  element (object URL revoked on stop/new-adventure). No server voice, no turn id, or any error ->
+  `browserSpeak()` exactly as R34 defined it. Kid-visible strings never name a model or provider.
+
+### 11.4 Stories
+
+- [x] **#18 Server voice (Kokoro) and `/api/speech`.** `frizzle/tts.py` (`Speaker`, hand-built JSON
+  body, `cache_name`, `prune_audio`, jsonl log line role `speak` reusing `VoiceUnavailable` /
+  `VoiceBadReply`); `frizzle/paths.py` (`speech_url`, `speech_voice`, `speech_speed`, `audio_dir`);
+  `frizzle/store.py` (`answer`); the two routes plus the audio cache in `frizzle/app.py`
+  (`create_app(..., speaker=None, audio_dir=None)`); `app.js` server-voice-preferred `speak()` with
+  browser fallback, `currentTurnId` tracked in `onAnswer` and cleared on New adventure; compose
+  `kokoro` service and the four env vars. Tests: `tests/test_speech.py` (client body/voice/speed,
+  `/v1` suffix tolerance, stable voice-specific cache names, empty/HTTP-error/unreachable, log line,
+  speed clamp + bad value, prune keeps newest + missing dir; routes speaking on/off, off=503,
+  unknown turn 404 and never synthesizes, bad id 400, wav + mimetype + cache hit on re-ask,
+  service-down leaves no half-written file, arbitrary text impossible).
+  **Done when:** `python -m pytest`, `python scripts/smoke.py` and `node --check` pass.
+  UNVERIFIED: real audio from a real Kokoro build (no docker run here), how `af_heart` actually
+  *sounds* to the kids, CPU latency on E-core threads, and iOS playback-after-gesture behaviour.
+  Pre-existing unrelated failure still open: `tests/test_export.py::test_export_cli_writes_file`.

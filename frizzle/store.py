@@ -172,6 +172,12 @@ class Store:
             cur = conn.execute("DELETE FROM turns WHERE created_at < ?", (cutoff,))
             return cur.rowcount
 
+    def answer(self, turn_id: int) -> str | None:
+        """The stored answer text for one turn; only saved answers can be spoken."""
+        with self._connect() as conn:
+            row = conn.execute("SELECT answer FROM turns WHERE id = ?", (turn_id,)).fetchone()
+        return row["answer"] if row is not None else None
+
     def get_setting(self, key: str, default: str | None = None) -> str | None:
         with self._connect() as conn:
             row = conn.execute("SELECT value FROM settings WHERE key = ?", (key,)).fetchone()

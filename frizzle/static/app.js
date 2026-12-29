@@ -131,15 +131,17 @@
     return null;
   }
 
-  function speak(text) {
+  // Server voice (Kokoro) when configured; the browser's own voices are the fallback.
+  var serverVoice = { on: false };
+  var currentTurnId = null;
+  var clip = null;
+  var clipUrl = null;
+
+  function browserSpeak(text) {
     if (!hasSpeech) {
       return;
     }
     var synth = window.speechSynthesis;
-    if (synth.speaking) {
-      synth.cancel();
-      return;
-    }
     var utterance = new SpeechSynthesisUtterance(text);
     var voice = pickVoice();
     if (voice) {
@@ -150,7 +152,51 @@
     synth.speak(utterance);
   }
 
+  function stopClip() {
+    if (clip) {
+      clip.pause();
+      clip = null;
+    }
+    if (clipUrl) {
+      URL.revokeObjectURL(clipUrl);
+      clipUrl = null;
+    }
+  }
+
+  function speak(text) {
+    // Tapping again while something is talking stops it (same as the old toggle).
+    if ((clip && !clip.paused) || (hasSpeech && window.speechSynthesis.speaking)) {
+      stopSpeaking();
+      return;
+    }
+    if (!serverVoice.on || currentTurnId === null) {
+      browserSpeak(text);
+      return;
+    }
+    fetch("/api/speech?turn_id=" + encodeURIComponent(currentTurnId))
+      .then(function (resp) {
+        if (!resp.ok) {
+          throw new Error("no server voice");
+        }
+        return resp.blob();
+      })
+      .then(function (blob) {
+        stopSpeaking();
+        stopClip();
+        clipUrl = URL.createObjectURL(blob);
+        clip = new Audio(clipUrl);
+        clip.play().catch(function () {
+          // iOS may refuse autoplay outside a gesture; fall back quietly.
+          browserSpeak(text);
+        });
+      })
+      .catch(function () {
+        browserSpeak(text);
+      });
+  }
+
   function stopSpeaking() {
+    stopClip();
     if (hasSpeech && window.speechSynthesis.speaking) {
       window.speechSynthesis.cancel();
     }
@@ -265,6 +311,7 @@
 
   function onAnswer(data, question) {
     removeHowBtns();
+    currentTurnId = typeof data.turn_id === "number" ? data.turn_id : null;
     var msg = el("div", "msg frizzle");
     var face = el("img", "bubble-avatar");
     face.src = "/art/avatar";
@@ -344,6 +391,7 @@
     removeHowBtns();
     chat.textContent = "";
     conversationId = newConversationId();
+    currentTurnId = null;
     inFlight = false;
     thinking.hidden = true;
     questionEl.disabled = false;
@@ -535,6 +583,18 @@
     })
     .catch(function () {
       // keep "auto"
+    });
+
+  // A server voice, when the owner has one running, beats whatever the device has.
+  fetch("/api/speaking")
+    .then(function (r) {
+      return r.json();
+    })
+    .then(function (data) {
+      serverVoice.on = !!(data && data.speaking);
+    })
+    .catch(function () {
+      serverVoice.on = false;
     });
 
   loadAutoread();

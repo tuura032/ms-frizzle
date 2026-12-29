@@ -3,7 +3,7 @@ import re
 from datetime import datetime, timezone
 from pathlib import Path
 
-from flask import Flask, jsonify, request, send_from_directory
+from flask import Flask, jsonify, request, send_file, send_from_directory
 
 from frizzle import paths
 from frizzle.config import load_config
@@ -12,6 +12,7 @@ from frizzle.llm import LLMClient, LLMUnavailable
 from frizzle.pipeline import ask, load_prompts
 from frizzle.store import Store
 from frizzle.textutil import normalize_question
+from frizzle.tts import Speaker, cache_name, prune_audio
 from frizzle.voice import Transcriber, VoiceBadReply, VoiceUnavailable
 
 CONV_ID = re.compile(r"^[0-9a-f]{32}$")
@@ -27,7 +28,7 @@ NO_AUDIO_MSG = "I didn't hear anything. Can you try again?"
 VOICE_OFF_MSG = "Listening isn't set up yet. Can you type it instead?"
 
 
-def create_app(cfg=None, store=None, llm_factory=None, episodes=None, prompts=None, rng=None, transcriber=None) -> Flask:
+def create_app(cfg=None, store=None, llm_factory=None, episodes=None, prompts=None, rng=None, transcriber=None, speaker=None, audio_dir=None) -> Flask:
     if cfg is None:
         cfg = load_config(paths.config_path())
     if store is None:
@@ -44,6 +45,16 @@ def create_app(cfg=None, store=None, llm_factory=None, episodes=None, prompts=No
         transcriber = Transcriber(
             paths.transcribe_url(), paths.transcribe_model(), log_path=paths.log_path()
         )
+    if speaker is None and paths.speech_url():
+        speaker = Speaker(
+            paths.speech_url(),
+            paths.speech_voice(),
+            paths.speech_speed(),
+            log_path=paths.log_path(),
+        )
+    audio_dir = Path(audio_dir) if audio_dir else paths.audio_dir()
+    audio_dir.mkdir(parents=True, exist_ok=True)
+    prune_audio(audio_dir)
 
     store.prune(datetime.now(timezone.utc), cfg.transcript_days)
 
@@ -135,6 +146,40 @@ def create_app(cfg=None, store=None, llm_factory=None, episodes=None, prompts=No
         if len(text) > cfg.max_question_chars:
             return bad_request(LONG_QUESTION_MSG)
         return jsonify(question=text)
+
+    # Whether a server voice is configured (the page prefers it over the browser's).
+    @app.get("/api/speaking")
+    def speaking():
+        return jsonify(
+            speaking=speaker is not None,
+            voice=(speaker.voice if speaker else ""),
+        )
+
+    # Spoken answer for one stored turn. Only saved answers can be voiced, so this
+    # cannot be used to make the server say arbitrary text. Cached per answer+voice.
+    @app.get("/api/speech")
+    def speech():
+        if speaker is None:
+            return jsonify(error="speaking_unavailable", message=cfg.canned["unavailable"]), 503
+        try:
+            turn_id = int(request.args.get("turn_id", ""))
+        except (TypeError, ValueError):
+            return bad_request(GENERIC_BAD_MSG)
+        text = store.answer(turn_id)
+        if text is None:
+            return jsonify(error="not_found"), 404
+        path = audio_dir / cache_name(text, speaker.voice)
+        if not path.is_file():
+            try:
+                audio = speaker.synthesize(text)
+            except VoiceBadReply:
+                return jsonify(error="speaking_unavailable", message=cfg.canned["unavailable"]), 503
+            except VoiceUnavailable:
+                return jsonify(error="speaking_unavailable", message=cfg.canned["unavailable"]), 503
+            tmp = path.with_suffix(".part")
+            tmp.write_bytes(audio)
+            tmp.replace(path)
+        return send_file(path, mimetype="audio/wav", max_age=86400)
 
     @app.post("/api/ask")
     def ask_route():

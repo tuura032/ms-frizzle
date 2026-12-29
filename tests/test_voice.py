@@ -86,6 +86,7 @@ def build_client(tmp_path, transcriber=None, cfg=None):
         prompts=load_prompts(FIXTURES / "content"),
         rng=random.Random(1),
         transcriber=transcriber,
+        audio_dir=tmp_path / "audio",
     )
     return app.test_client()
 

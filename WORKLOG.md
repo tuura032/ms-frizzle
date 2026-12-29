@@ -1,4 +1,30 @@
 # WORKLOG
+- [story #18] Server voice via Kokoro (BACKLOG section 11: D32-D36, R37) — owner wants a warm,
+excited female voice on every device instead of whatever the iPad ships. Chosen over Piper (#16 option
+B) because Piper is clear but flat; Kokoro-82M is expressiveness for ~330 MB and runs on CPU. Own
+container (`ghcr.io/remsky/kokoro-fastapi-cpu`, :8880, OpenAI-compatible `/v1/audio/speech`) so
+frizzle/ keeps its flask/gunicorn/pytest-only rule; default voice af_heart (warm American female),
+speed 1.05 clamped 0.5-2.0. frizzle/tts.py: Speaker (JSON body, /v1-suffix-tolerant base URL, log
+line role "speak", reuses VoiceUnavailable/VoiceBadReply), cache_name = sha1(voice+text)[:24].wav,
+prune_audio keeps newest 200. frizzle/paths.py: speech_url/speech_voice/speech_speed/audio_dir (env,
+so config/frizzle.toml untouched). frizzle/store.py: answer(turn_id). frizzle/app.py: GET
+/api/speaking {"speaking","voice"}; GET /api/speech?turn_id -> cached-or-synthesized wav (atomic
+.part write, max_age 86400), 400 bad id, 404 unknown turn (never synthesizes), 503 with the canned
+unavailable line; create_app(..., speaker=None, audio_dir=None) so tests never touch data/. Safety:
+only stored answers can be voiced — there is no arbitrary-text endpoint. app.js: speak() prefers the
+server WAV through one Audio element, revokes its object URL on stop/New adventure, and falls back to
+R34 browserSpeak on any error or missing turn_id; currentTurnId set in onAnswer. compose: kokoro
+service + kokoro-models volume + the four FRIZZLE_SPEECH_* vars. Tests: tests/test_speech.py 18 tests
+(client request body/voice/speed, /v1 tolerance, stable voice-specific cache names, empty reply, HTTP
+error, unreachable, log line, speed clamp + non-numeric, prune newest + missing dir; routes speaking
+on/off, off 503, unknown turn 404 with zero synthesis calls, bad id 400, wav+mimetype+cache hit on
+re-ask, service-down writes no partial file, arbitrary text impossible). Verification: `python -m
+pytest` -> 203 passed, 1 failed; `python scripts/smoke.py` -> SMOKE OK; `node --check
+frizzle/static/app.js` OK; compose YAML parsed. The single failure is the pre-existing
+tests/test_export.py::test_export_cli_writes_file (confirmed failing on clean main earlier). Note: I
+clobbered docker-compose.yml with a bad edit mid-session and rebuilt it from scratch — worth a second
+look at that file even though it now parses. UNVERIFIED: real Kokoro audio (no docker run here), how
+af_heart sounds to the kids, E-core latency, iOS playback-after-gesture.
 - [story #17] Voice input, first slice (BACKLOG section 10: D28-D31, R36; owner request — kids can't
 type yet). Whisper runs as its own container (`Dockerfile.voice`, compose service `whisper`,
 OpenAI-compatible `/v1/audio/transcriptions`) so `frizzle/` stays on flask/gunicorn/pytest; Frizzle only
