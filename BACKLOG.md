@@ -769,3 +769,9 @@ adds an *input* path that feeds the existing pipeline; sections 1-6 still apply.
   UNVERIFIED: real audio through real Whisper (no docker build run here), the iPad microphone
   permission flow, and latency on 4 CPU cores. Note: `tests/test_export.py::test_export_cli_writes_file`
   fails on clean `main` too (date-dependent, pre-existing) — not touched by this story.
+
+  Hardware note (owner correction, same day): the TrueNAS VM gets **four E-core threads**, not four
+  whole cores — roughly 1.5-2 P-core-equivalents. That rules out `small` (~6-15 s for a five-second
+  question), so `Dockerfile.voice` defaults to `base` + int8 (~3-6 s). If recognition is garbled or
+  it still feels slow, the order of fixes is: give the VM P-cores, then `small`, then a GPU box
+  (change `FRIZZLE_TRANSCRIBE_URL` only — nothing in Frizzle cares which machine answers).

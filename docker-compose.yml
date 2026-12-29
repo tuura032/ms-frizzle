@@ -20,7 +20,8 @@ services:
       context: .
       dockerfile: Dockerfile.voice
     environment:
-      # CPU on 4 cores; small + int8 keeps a kid's question around 1-3 s.
+      # E-core-only VM: base + int8 keeps a short question around 3-6 s.
+      # More P-cores, or the large-v3-turbo model on a GPU box, if this is too slow.
       WHISPER__COMPUTE_TYPE: int8
       OMP_NUM_THREADS: "4"
     volumes:
