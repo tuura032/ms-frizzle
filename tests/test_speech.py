@@ -13,6 +13,7 @@ from frizzle.fakellm import FakeLLM
 from frizzle.pipeline import load_prompts
 from frizzle.store import Store
 from frizzle.tts import Speaker, cache_name, prune_audio
+from frizzle import voices
 from frizzle.voice import VoiceBadReply, VoiceUnavailable
 from tests.test_app import FIXTURES, base_cfg
 
@@ -113,7 +114,7 @@ def build(tmp_path, speaker=None, answers=()):
         episodes=load_episodes(FIXTURES / "content" / "episodes.json"),
         prompts=load_prompts(FIXTURES / "content"),
         rng=random.Random(1),
-        speaker=speaker,
+        speaker_factory=(lambda v: speaker) if speaker else None,
         audio_dir=tmp_path / "audio",
     )
     return app.test_client(), store
@@ -187,12 +188,15 @@ def test_speaking_false_without_speaker(tmp_path):
     client, _ = build(tmp_path)
     resp = client.get("/api/speaking")
     assert resp.status_code == 200
-    assert resp.get_json() == {"speaking": False, "voice": ""}
+    assert resp.get_json() == {"speaking": False, "voice": "", "voices": []}
 
 
 def test_speaking_true_with_speaker(stub, tmp_path):
     client, _ = build(tmp_path, speaker=Speaker(stub.url, voice="af_heart"))
-    assert client.get("/api/speaking").get_json() == {"speaking": True, "voice": "af_heart"}
+    body = client.get("/api/speaking").get_json()
+    assert body["speaking"] is True
+    assert body["voice"] == "af_heart"
+    assert [v["id"] for v in body["voices"]] == list(voices.ALL_IDS)
 
 
 def test_speech_route_off_is_503(tmp_path):
@@ -247,6 +251,65 @@ def test_only_stored_answers_can_be_spoken(stub, tmp_path):
     assert store.answer(1) is None
     client.get("/api/speech?turn_id=1")
     assert stub.calls() == []
+
+
+# ---- The voice toggle (grown-ups page) ----
+
+
+def pin():
+    return {"X-Parent-Pin": "1234"}
+
+
+def test_parent_speaker_requires_pin(stub, tmp_path):
+    client, _ = build(tmp_path, speaker=Speaker(stub.url))
+    assert client.get("/api/parent/speaker").status_code == 401
+    assert client.put("/api/parent/speaker", json={"voice": "af_sky"}).status_code == 401
+
+
+def test_parent_speaker_lists_and_persists_choice(stub, tmp_path):
+    client, store = build(tmp_path, speaker=Speaker(stub.url))
+    got = client.get("/api/parent/speaker", headers=pin()).get_json()
+    assert got["speaking"] is True
+    assert [v["id"] for v in got["voices"]] == list(voices.ALL_IDS)
+    assert got["voice"] == "af_heart"  # default before anyone picks
+
+    saved = client.put("/api/parent/speaker", json={"voice": "af_sky"}, headers=pin())
+    assert saved.status_code == 200
+    assert saved.get_json() == {"voice": "af_sky"}
+    assert store.get_setting("speaker") == "af_sky"
+    assert client.get("/api/parent/speaker", headers=pin()).get_json()["voice"] == "af_sky"
+    # the kid page agrees without a pin
+    assert client.get("/api/speaking").get_json()["voice"] == "af_sky"
+
+
+def test_parent_speaker_rejects_unknown_voice(stub, tmp_path):
+    client, store = build(tmp_path, speaker=Speaker(stub.url))
+    resp = client.put("/api/parent/speaker", json={"voice": "someone-elses-voice"}, headers=pin())
+    assert resp.status_code == 400
+    assert "listed voices" in resp.get_json()["message"]
+    assert store.get_setting("speaker") is None  # nothing was stored
+
+
+def test_changing_voice_uses_a_separate_cache_entry(stub, tmp_path):
+    """Two voices means two clips; neither overwrites the other."""
+    client, _ = build(
+        tmp_path, speaker=Speaker(stub.url), answers=[ANSWER]
+    )
+    assert client.get("/api/speech?turn_id=1").status_code == 200
+    client.put("/api/parent/speaker", json={"voice": "af_sky"}, headers=pin())
+    assert client.get("/api/speech?turn_id=1").status_code == 200
+    assert len(list((tmp_path / "audio").glob("*.wav"))) == 2
+    names = {p.name for p in (tmp_path / "audio").glob("*.wav")}
+    assert names == {cache_name(ANSWER, "af_heart"), cache_name(ANSWER, "af_sky")}
+
+
+def test_voices_module_is_consistent():
+    assert len(voices.ALL_IDS) == len(set(voices.ALL_IDS))
+    assert all(voices.label(v) for v in voices.ALL_IDS)
+    assert voices.is_known(voices.DEFAULT_VOICE)
+    assert not voices.is_known("")
+    assert voices.label("nope") == ""
+    assert [v["id"] for v in voices.as_options()] == list(voices.ALL_IDS)
 
 
 def test_prune_audio_missing_dir(tmp_path):

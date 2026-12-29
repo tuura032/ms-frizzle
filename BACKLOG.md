@@ -839,3 +839,49 @@ Sections 1-6 still apply.
   UNVERIFIED: real audio from a real Kokoro build (no docker run here), how `af_heart` actually
   *sounds* to the kids, CPU latency on E-core threads, and iOS playback-after-gesture behaviour.
   Pre-existing unrelated failure still open: `tests/test_export.py::test_export_cli_writes_file`.
+### 11.5 The voice toggle (owner follow-up, same day)
+
+Env vars are for deploying, not for choosing. The owner asked for a toggle, so the voice became a
+runtime setting like the provider and the read-aloud voice.
+
+- D37. **The voice list lives in `frizzle/voices.py`, not in owner content** (same reasoning as D27):
+  six candidates, best first, each with a short human label the grown-ups page shows. Adding or
+  reordering a voice is a one-line code change plus a test, never a TOML edit.
+- D38. **The choice is stored in the existing `settings` table** under `speaker`, validated against
+  `voices.ALL_IDS` on the way in. An unknown id is a 400 ("Pick one of the listed voices.") and
+  stores nothing. With no server configured the endpoint still answers, with an empty list, so the
+  page can show "Not set up - using this device's voice" and disable the controls.
+- D39. **Switching voices does not invalidate anything.** The cache name already includes the voice
+  (#17/D34), so both clips coexist and going back to an earlier voice is instant.
+
+#### Contract additions
+
+- Routes: `GET /api/speaking` now also returns `"voices": [{id,label}, ...]` (empty when off);
+  `GET /api/parent/speaker` (pin) -> `{"voice", "speaking", "voices"}`;
+  `PUT /api/parent/speaker` (pin) `{"voice": id}` -> 200 `{"voice"}` or 400 bad_request.
+- `create_app(..., speaker_factory=None)` replaces `speaker=`: one `Speaker` per chosen voice, built
+  lazily and reused. `FRIZZLE_SPEECH_VOICE` remains the default before anyone picks.
+- Grown-ups page: a second `.voice-row` in the Read-aloud panel - `#speaker-select`, `#speaker-save`,
+  `#speaker-status` - listing `label (id)` for each voice.
+
+#### Rules
+
+- **R38. Voice toggle (grown-ups page).** On unlock, `GET /api/parent/speaker` fills
+  `#speaker-select`: every known voice as `label (id)`, the saved one selected; a saved value that is
+  no longer in the list is appended rather than dropped. An empty list means no server voice: the
+  select shows "Not set up - using this device's voice" and both controls are disabled.
+  `#speaker-save` PUTs `{voice}`, reselects the stored value on success, and shows the server message
+  in `#speaker-status` on 400 or a network failure. Nothing here is shown to kids.
+
+#### Stories
+
+- [x] **#19 Voice toggle on the grown-ups page.** `frizzle/voices.py` (`VOICES`, `DEFAULT_VOICE`,
+  `ALL_IDS`, `is_known`, `label`, `as_options`); `frizzle/app.py` (`speaker_factory` + lazy per-voice
+  `speakers` cache, `active_voice()` reading the `speaker` setting with the env default as fallback,
+  `voices` in `/api/speaking`, PIN-gated `GET`/`PUT /api/parent/speaker`); `parent.html` +
+  `parent.js` (`#speaker-select`/`#speaker-save`/`#speaker-status`, `renderSpeakerSelect`,
+  `loadSpeaker` on unlock, `saveSpeaker`); tests in `tests/test_speech.py` (pin required both ways,
+  list + default + persist + kid endpoint agrees, unknown voice 400 stores nothing, two voices mean
+  two cache entries named by `cache_name`, `voices` module self-consistency).
+  **Done when:** `python -m pytest`, `python scripts/smoke.py`, `node --check` on both JS files pass.
+  UNVERIFIED: the actual dropdown in a browser, and which voice the kids prefer.

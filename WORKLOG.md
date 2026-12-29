@@ -1,4 +1,23 @@
 # WORKLOG
+- [story #19] Voice toggle (BACKLOG 11.5: D37-D39, R38) — owner's point was right: env vars are for
+deploying, not for choosing. frizzle/voices.py: VOICES (af_heart "Warm and friendly", af_sky "Bright
+and cheerful", af_bella "Soft and calm", af_nicole "Steady and clear", bf_alice "British, warm",
+bm_george "British, gentle"), DEFAULT_VOICE, ALL_IDS, is_known, label, as_options — list lives in code
+not config/frizzle.toml, same reasoning as D27. frizzle/app.py: create_app(..., speaker_factory=None)
+replaces the single speaker object; lazy per-voice speakers cache; active_voice() reads the `speaker`
+setting and falls back to FRIZZLE_SPEECH_VOICE; /api/speaking now returns voices[] too; PIN-gated GET
++ PUT /api/parent/speaker (unknown id -> 400 "Pick one of the listed voices.", stores nothing).
+Switching voices is free because cache_name already includes the voice, so both clips coexist.
+parent.html/parent.js: second .voice-row in the Read-aloud panel (#speaker-select, #speaker-save,
+#speaker-status) with renderSpeakerSelect/loadSpeaker/saveSpeaker mirroring the existing read-aloud
+row; empty list => "Not set up - using this device's voice" and disabled controls. Tests:
+tests/test_speech.py +6 (pin required on GET and PUT; list/default/persist/kid-endpoint-agrees;
+unknown voice 400 and nothing stored; two voices => two distinct cache files; voices module
+self-consistency) and build() now wraps a Speaker into a factory. Verification: `python -m pytest` ->
+208 passed, 1 failed (the pre-existing date-dependent test_export_cli_writes_file); `python scripts/
+smoke.py` -> SMOKE OK; `node --check` app.js + parent.js OK. UNVERIFIED: the dropdown in a real
+browser, and which voice the kids actually prefer. Note: two of my BACKLOG/test insertions landed
+inside existing blocks and had to be repaired — worth a skim of tests/test_speech.py tails.
 - [story #18] Server voice via Kokoro (BACKLOG section 11: D32-D36, R37) — owner wants a warm,
 excited female voice on every device instead of whatever the iPad ships. Chosen over Piper (#16 option
 B) because Piper is clear but flat; Kokoro-82M is expressiveness for ~330 MB and runs on CPU. Own

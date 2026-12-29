@@ -13,6 +13,7 @@ from frizzle.pipeline import ask, load_prompts
 from frizzle.store import Store
 from frizzle.textutil import normalize_question
 from frizzle.tts import Speaker, cache_name, prune_audio
+from frizzle import voices
 from frizzle.voice import Transcriber, VoiceBadReply, VoiceUnavailable
 
 CONV_ID = re.compile(r"^[0-9a-f]{32}$")
@@ -28,7 +29,7 @@ NO_AUDIO_MSG = "I didn't hear anything. Can you try again?"
 VOICE_OFF_MSG = "Listening isn't set up yet. Can you type it instead?"
 
 
-def create_app(cfg=None, store=None, llm_factory=None, episodes=None, prompts=None, rng=None, transcriber=None, speaker=None, audio_dir=None) -> Flask:
+def create_app(cfg=None, store=None, llm_factory=None, episodes=None, prompts=None, rng=None, transcriber=None, speaker_factory=None, audio_dir=None) -> Flask:
     if cfg is None:
         cfg = load_config(paths.config_path())
     if store is None:
@@ -45,13 +46,25 @@ def create_app(cfg=None, store=None, llm_factory=None, episodes=None, prompts=No
         transcriber = Transcriber(
             paths.transcribe_url(), paths.transcribe_model(), log_path=paths.log_path()
         )
-    if speaker is None and paths.speech_url():
-        speaker = Speaker(
-            paths.speech_url(),
-            paths.speech_voice(),
-            paths.speech_speed(),
-            log_path=paths.log_path(),
-        )
+    if speaker_factory is None and paths.speech_url():
+        def speaker_factory(voice):
+            return Speaker(
+                paths.speech_url(), voice, paths.speech_speed(), log_path=paths.log_path()
+            )
+
+    speakers: dict = {}
+
+    def active_voice() -> str:
+        saved = store.get_setting("speaker")
+        return saved if saved in voices.ALL_IDS else paths.speech_voice()
+
+    def speaker_for(voice: str):
+        if speaker_factory is None:
+            return None
+        if voice not in speakers:
+            speakers[voice] = speaker_factory(voice)
+        return speakers[voice]
+
     audio_dir = Path(audio_dir) if audio_dir else paths.audio_dir()
     audio_dir.mkdir(parents=True, exist_ok=True)
     prune_audio(audio_dir)
@@ -150,16 +163,18 @@ def create_app(cfg=None, store=None, llm_factory=None, episodes=None, prompts=No
     # Whether a server voice is configured (the page prefers it over the browser's).
     @app.get("/api/speaking")
     def speaking():
+        voice = active_voice() if speaker_factory else ""
         return jsonify(
-            speaking=speaker is not None,
-            voice=(speaker.voice if speaker else ""),
+            speaking=bool(speaker_factory),
+            voice=voice,
+            voices=(voices.as_options() if speaker_factory else []),
         )
 
     # Spoken answer for one stored turn. Only saved answers can be voiced, so this
     # cannot be used to make the server say arbitrary text. Cached per answer+voice.
     @app.get("/api/speech")
     def speech():
-        if speaker is None:
+        if speaker_factory is None:
             return jsonify(error="speaking_unavailable", message=cfg.canned["unavailable"]), 503
         try:
             turn_id = int(request.args.get("turn_id", ""))
@@ -168,18 +183,40 @@ def create_app(cfg=None, store=None, llm_factory=None, episodes=None, prompts=No
         text = store.answer(turn_id)
         if text is None:
             return jsonify(error="not_found"), 404
-        path = audio_dir / cache_name(text, speaker.voice)
+        voice = active_voice()
+        speaker = speaker_for(voice)
+        path = audio_dir / cache_name(text, voice)
         if not path.is_file():
             try:
                 audio = speaker.synthesize(text)
-            except VoiceBadReply:
-                return jsonify(error="speaking_unavailable", message=cfg.canned["unavailable"]), 503
-            except VoiceUnavailable:
+            except (VoiceBadReply, VoiceUnavailable):
                 return jsonify(error="speaking_unavailable", message=cfg.canned["unavailable"]), 503
             tmp = path.with_suffix(".part")
             tmp.write_bytes(audio)
             tmp.replace(path)
         return send_file(path, mimetype="audio/wav", max_age=86400)
+
+    # --- Speaker toggle (grown-ups page) ---
+    @app.get("/api/parent/speaker")
+    def parent_speaker():
+        if not authorized():
+            return jsonify(error="unauthorized"), 401
+        return jsonify(
+            voice=active_voice(),
+            speaking=bool(speaker_factory),
+            voices=(voices.as_options() if speaker_factory else []),
+        )
+
+    @app.put("/api/parent/speaker")
+    def parent_set_speaker():
+        if not authorized():
+            return jsonify(error="unauthorized"), 401
+        body = request.get_json(silent=True)
+        v = body.get("voice") if isinstance(body, dict) else None
+        if not isinstance(v, str) or not voices.is_known(v):
+            return bad_request("Pick one of the listed voices.")
+        store.set_setting("speaker", v)
+        return jsonify(voice=v)
 
     @app.post("/api/ask")
     def ask_route():

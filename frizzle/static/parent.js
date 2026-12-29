@@ -13,6 +13,9 @@
   var voiceStatus = document.getElementById("voice-status");
   var voiceSelect = document.getElementById("voice-select");
   var voiceSave = document.getElementById("voice-save");
+  var speakerStatus = document.getElementById("speaker-status");
+  var speakerSelect = document.getElementById("speaker-select");
+  var speakerSave = document.getElementById("speaker-save");
   var flaggedOnly = document.getElementById("flagged-only");
   var conversationsEl = document.getElementById("conversations");
   var deleteAllBtn = document.getElementById("delete-all-btn");
@@ -67,6 +70,7 @@
     loadStatus();
     loadProviders();
     loadVoice();
+    loadSpeaker();
     loadConversations();
   }
 
@@ -263,6 +267,78 @@
       });
   }
 
+  // ---- Spoken voice from the server (R38) ----
+  function renderSpeakerSelect(current, list) {
+    speakerSelect.textContent = "";
+    if (!list || !list.length) {
+      var off = el("option", null, "Not set up — using this device's voice");
+      off.value = "";
+      speakerSelect.appendChild(off);
+      speakerSelect.disabled = true;
+      speakerSave.disabled = true;
+      return;
+    }
+    speakerSelect.disabled = false;
+    speakerSave.disabled = false;
+    list.forEach(function (v) {
+      var opt = el("option", null, v.label + " (" + v.id + ")");
+      opt.value = v.id;
+      speakerSelect.appendChild(opt);
+    });
+    if (current && !list.some(function (v) { return v.id === current; })) {
+      var extra = el("option", null, current);
+      extra.value = current;
+      speakerSelect.appendChild(extra);
+    }
+    if (current) {
+      speakerSelect.value = current;
+    }
+  }
+
+  function loadSpeaker() {
+    parentFetch("/api/parent/speaker")
+      .then(function (resp) {
+        return resp.json().catch(function () { return {}; });
+      })
+      .then(function (data) {
+        renderSpeakerSelect(data.voice || "", data.voices);
+      })
+      .catch(function () {
+        renderSpeakerSelect("", []);
+      });
+  }
+
+  function saveSpeaker() {
+    var chosen = speakerSelect.value;
+    if (!chosen) {
+      return;
+    }
+    parentFetch("/api/parent/speaker", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ voice: chosen }),
+    })
+      .then(function (resp) {
+        return resp
+          .json()
+          .catch(function () { return {}; })
+          .then(function (data) { return { ok: resp.ok, data: data }; });
+      })
+      .then(function (result) {
+        if (result.ok && result.data.voice) {
+          speakerSelect.value = result.data.voice;
+          speakerStatus.hidden = true;
+        } else {
+          speakerStatus.textContent = result.data.message || "Could not save that voice.";
+          speakerStatus.hidden = false;
+        }
+      })
+      .catch(function () {
+        speakerStatus.textContent = "Could not reach the bus. Try again.";
+        speakerStatus.hidden = false;
+      });
+  }
+
   // ---- Transcript (R30) ----
   function formatLocalTime(iso) {
     var d = new Date(iso);
@@ -354,6 +430,7 @@
 
   providerSave.addEventListener("click", saveProvider);
   voiceSave.addEventListener("click", saveVoice);
+  speakerSave.addEventListener("click", saveSpeaker);
   flaggedOnly.addEventListener("change", loadConversations);
   deleteAllBtn.addEventListener("click", deleteAll);
 
