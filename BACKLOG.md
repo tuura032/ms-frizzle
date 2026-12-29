@@ -884,4 +884,38 @@ runtime setting like the provider and the read-aloud voice.
   list + default + persist + kid endpoint agrees, unknown voice 400 stores nothing, two voices mean
   two cache entries named by `cache_name`, `voices` module self-consistency).
   **Done when:** `python -m pytest`, `python scripts/smoke.py`, `node --check` on both JS files pass.
+---
+
+## 12. Settings wording, QA journeys, and a folder purge (owner request, 2026-12-29)
+
+### 12.1 Decisions
+
+- D40. **The page is "Settings", reached by a gear in the corner** — no "grown-ups"/"parents" wording
+  anywhere a kid might look. The *id* stays `#grownups-link` and the route stays `/parent`, because
+  both are contract names the tests and BACKLOG fix; only the visible label and its styling changed
+  (fixed bottom-right, 48 px tap target, `.sr-only` text for screen readers).
+- D41. **QA is a stdlib journey runner, not Playwright.** This repo allows flask/gunicorn/pytest
+  only, and a browser download would make QA need the internet. `scripts/qa.py` drives the real app
+  over HTTP with fake whisper/kokoro services and checks what a user would notice, offline, in
+  seconds. Playwright stays available later if the owner relaxes the dependency rule.
+- D42. **`archive/` is deleted**, not kept "for reference": the app never read it, it was superseded
+  v0 material, and it was third-party scraped text (fandom wiki pages, episode transcripts) sitting in
+  a repository that is now public. Recoverable from git history at `d8a4fd1`. BRIEF.md says so.
+
+### 12.2 Stories
+
+- [x] **#20 Settings gear, QA journeys, purge.** `index.html` footer link becomes a fixed gear
+  (`⚙` + `.sr-only` "Settings", `aria-label="Settings"`); `parent.html` title/h1 "Settings";
+  `style.css` `.settings-corner`/`.gear`/`.sr-only`; README rewritten for the new wording plus a
+  voice/hearing env table and the QA command; AGENTS.md and BRIEF.md updated for the removed
+  archive. New `scripts/qa.py`: six journeys / 30 checks — page loads and has no "Grown-ups"
+  wording, nothing loaded from outside, starters, ask + episode + empty-question refusal, server
+  voice available with several choices, spoken answer cached on the second listen, PIN required to
+  change voice, unknown voice refused, kid page agrees about the active voice, mic present and a
+  clip becomes a question, every `/api/parent/*` gated, and a dead TTS service answers with the
+  canned "tune-up" line while an unconfigured install still works (no mic, no voice, typing fine).
+  Tests updated only where the label changed (`test_app.py`, `smoke.py`).
+  **Done when:** `python -m pytest`, `python scripts/smoke.py`, `python scripts/qa.py` and
+  `node --check` on both JS files pass. UNVERIFIED: the gear's actual look and tap size in a
+  browser, and whether kids can find it.
   UNVERIFIED: the actual dropdown in a browser, and which voice the kids prefer.

@@ -49,8 +49,8 @@ config entries, and the parent page picks the active one.
 - **Wall panel**: a Home Assistant dashboard with family apps as tiles or webpage cards. Project-gateway stays the
   developer dashboard (its Start/Terminal buttons should not be on a LAN-facing wall screen).
 
-## What's in archive/
+## What was in archive/ (removed 2026-12-29)
 
 The first version of this project: an Open WebUI DuckDuckGo plugin, a Copilot agent persona (its rules were carried into
-`content/prompts/answer.md`), fandom wiki pages and seven episode transcripts. Kept for reference; the app doesn't
-read them.
+`content/prompts/answer.md`), fandom wiki pages and seven episode transcripts. The app never read any of it; the folder
+was deleted to keep the public repo free of third-party text. It is still in git history at `d8a4fd1` if ever needed.

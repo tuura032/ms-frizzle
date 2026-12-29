@@ -11,7 +11,6 @@ has open items, those come first. `BRIEF.md` is background; BACKLOG.md is what y
 - `config/frizzle.toml`, `content/` (prompts, episodes.json), `evals/cases.toml`: the owner's content. Never edit them.
 - `tests/`: pytest tests. `tests/fixtures/` is a frozen copy of config and content: never edit it to make a test pass.
 - `scripts/smoke.py`: real-HTTP smoke test with a fake model (exists from story 6 on).
-- `archive/`: old material. Ignore it; the app never reads it.
 - `WORKLOG.md`: your log. `BUGS.md`: review findings (written by the reviewer).
 
 ## Workflow

@@ -1,4 +1,29 @@
 # WORKLOG
+- [story #20] Settings wording + QA journeys + folder purge (BACKLOG section 12: D40-D42). Owner: no
+"parents"/"grown-ups" wording, just a gear icon in the corner; consider real QA; delete anything never
+needed. index.html: footer link is now a fixed bottom-right gear (⚙ + .sr-only "Settings",
+aria-label="Settings"), id kept as #grownups-link and route as /parent because both are contract
+names; parent.html title/h1 "Settings"; style.css .settings-corner/.gear/.sr-only (48px tap target,
+muted until hover/focus). README rewritten for the new wording + a voice/hearing env table + the QA
+command; AGENTS.md drops the archive/ line; BRIEF.md records what archive/ was and that it is gone.
+New scripts/qa.py — stdlib journey runner, NOT Playwright, because this repo allows only
+flask/gunicorn/pytest and a browser download would make QA need the internet: six journeys / 30
+checks over real HTTP with fake whisper+kokoro stubs (page loads, no "Grown-ups" wording, nothing
+loaded from outside, starters, ask+episode+empty refusal, server voice + several choices, second
+listen served from cache, PIN required to swap voice, unknown voice 400, kid page agrees on the
+active voice, mic present, clip becomes a question, all /api/parent/* gated, dead TTS answers with
+the canned tune-up line, unconfigured install still degrades cleanly). Only two tests changed, and
+only where the label did (test_app.py, smoke.py now expect "Settings"). Purge: git rm -r archive
+(14 files, 0.21 MB — superseded v0 Open WebUI plugin, Copilot persona, and third-party fandom wiki
+text/transcripts in a repo that is now public; recoverable at d8a4fd1), plus local tmp/, __pycache__
+and .pytest_cache. Verified everything else is load-bearing: every frizzle/*.py module is imported
+by app/__main__/tests/scripts, tests/fixtures is a frozen copy the tests read, data/ is gitignored
+runtime state. Verification: `python -m pytest` -> 208 passed, 1 failed (pre-existing
+test_export_cli_writes_file); `python scripts/smoke.py` -> SMOKE OK; `python scripts/qa.py` ->
+QA OK (30 checks); `node --check` app.js + parent.js OK. UNVERIFIED: how the gear looks and whether
+kids can find it (no browser here), and the real Docker stack. Note: three of my multi-part file
+insertions landed in the wrong place mid-session and had to be repaired — qa.py and
+tests/test_speech.py are worth a skim.
 - [story #19] Voice toggle (BACKLOG 11.5: D37-D39, R38) — owner's point was right: env vars are for
 deploying, not for choosing. frizzle/voices.py: VOICES (af_heart "Warm and friendly", af_sky "Bright
 and cheerful", af_bella "Soft and calm", af_nicole "Steady and clear", bf_alice "British, warm",

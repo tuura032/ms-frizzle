@@ -66,7 +66,7 @@ def test_kid_and_parent_pages(tmp_path):
     assert client.get("/").status_code == 200
     assert "Ask Ms. Frizzle" in client.get("/").data.decode("utf-8")
     assert client.get("/parent").status_code == 200
-    assert "Grown-ups" in client.get("/parent").data.decode("utf-8")
+    assert "Settings" in client.get("/parent").data.decode("utf-8")
 
 
 def test_starters_default_and_clamped(tmp_path):

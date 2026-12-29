@@ -104,7 +104,7 @@ def main() -> None:
         check(status == 200 and "Ask Ms. Frizzle" in body, f"GET / -> {status} {body!r:.80}")
 
         status, body = get(base, "/parent")
-        check(status == 200 and "Grown-ups" in body, f"GET /parent -> {status} {body!r:.80}")
+        check(status == 200 and "Settings" in body, f"GET /parent -> {status} {body!r:.80}")
 
         status, body = get(base, "/api/health")
         check(status == 200 and body == {"ok": True}, f"GET /api/health -> {status} {body!r}")
